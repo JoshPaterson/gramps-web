@@ -23,6 +23,7 @@ import './GrampsjsPlaceChildren.js'
 import './GrampsjsPlaceRefs.js'
 import './GrampsjsPlaceNames.js'
 import './GrampsjsGallery.js'
+import './GrampsjsSourceImages.js'
 import './GrampsjsMap.js'
 import './GrampsjsMapMarker.js'
 import './GrampsjsParticipants.js'
@@ -38,6 +39,7 @@ import {GrampsjsAppStateMixin} from '../mixins/GrampsjsAppStateMixin.js'
 
 import {fireEvent, endpointToObjectClass} from '../util.js'
 import {getMediaUrl} from '../api.js'
+import {citationHandlesOf} from '../sourceImages.js'
 
 /*
 Define all tabs in the object view, their details, and when to display them
@@ -106,6 +108,14 @@ const _allTabs = {
     title: 'Gallery',
     condition: data => data?.media_list?.length > 0,
     conditionEdit: data => 'media_list' in data,
+  },
+  sourceImages: {
+    title: 'Source images',
+    // a citation with media of its own shows them in its Gallery
+    condition: data =>
+      citationHandlesOf(data).length > 0 &&
+      !('source_handle' in data && data.media_list?.length > 0),
+    conditionEdit: data => false,
   },
   names: {
     title: '_Names',
@@ -844,6 +854,11 @@ export class GrampsjsObject extends GrampsjsAppStateMixin(LitElement) {
           linkedTo="${this._objectEndpoint}"
           ?edit="${this.edit}"
         ></grampsjs-gallery>`
+      case 'sourceImages':
+        return html`<grampsjs-source-images
+          .appState="${this.appState}"
+          .citationHandles=${citationHandlesOf(this.data)}
+        ></grampsjs-source-images>`
       case 'metadata':
         return html`
           ${this.data.attribute_list?.length > 0 ||
