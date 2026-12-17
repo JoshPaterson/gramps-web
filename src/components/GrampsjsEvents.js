@@ -32,6 +32,21 @@ export function eventRefAt(events, eventRefs, j) {
   )
 }
 
+/*
+Events in date order: dated events by sortval, then undated events (sortval
+0). The sort is stable, so events with the same date, and undated events,
+keep their stored order.
+*/
+export function sortEventsByDate(events) {
+  const key = event => event?.date?.sortval || Infinity
+  return [...events].sort((a, b) => {
+    const ka = key(a)
+    const kb = key(b)
+    if (ka === kb) return 0
+    return ka < kb ? -1 : 1
+  })
+}
+
 export class GrampsjsEvents extends GrampsjsEditableList {
   static get styles() {
     return [
@@ -52,6 +67,8 @@ export class GrampsjsEvents extends GrampsjsEditableList {
       dialogContent: {type: String},
       useSummary: {type: Boolean},
       sorted: {type: Boolean},
+      chronological: {type: Boolean},
+      markUndated: {type: Boolean},
       hideAge: {type: Boolean},
       defaultRole: {type: String},
       ownerHandle: {type: String},
@@ -65,6 +82,8 @@ export class GrampsjsEvents extends GrampsjsEditableList {
     this.objType = 'Event'
     this.useSummary = false
     this.sorted = false
+    this.chronological = false
+    this.markUndated = false
     this.hideAge = false
     this.hasAdd = false
     this.hasShare = true
@@ -112,15 +131,36 @@ export class GrampsjsEvents extends GrampsjsEditableList {
           'start',
           eventTypeIconPath[typeKey] || null
         )}
-        ${!this.hideAge &&
-        objProfile.profile?.age &&
-        /\d/.test(objProfile.profile.age)
-          ? html`<span slot="trailing-supporting-text"
-              >${objProfile.profile.age}</span
-            >`
-          : ''}
+        ${this._renderTrailingText(objProfile)}
       </md-list-item>
     `
+  }
+
+  _renderTrailingText(objProfile) {
+    if (this.markUndated && this._isUndated(objProfile)) {
+      return html`<span slot="trailing-supporting-text"
+        >${this._('undated')}</span
+      >`
+    }
+    if (
+      !this.hideAge &&
+      objProfile.profile?.age &&
+      /\d/.test(objProfile.profile.age)
+    ) {
+      return html`<span slot="trailing-supporting-text"
+        >${objProfile.profile.age}</span
+      >`
+    }
+    return ''
+  }
+
+  // Rows built from the timeline carry a date string but no date object.
+  // eslint-disable-next-line class-methods-use-this
+  _isUndated(objProfile) {
+    if (objProfile.date) {
+      return !objProfile.date.sortval
+    }
+    return !objProfile.profile?.date
   }
 
   _getPrimaryText(obj) {
@@ -180,6 +220,11 @@ export class GrampsjsEvents extends GrampsjsEditableList {
   // }
 
   sortData(dataCopy) {
+    // In edit mode rows must stay in stored order: selection, reordering
+    // and deletion act on event_ref_list indices.
+    if (this.chronological && !this.edit) {
+      return sortEventsByDate(dataCopy)
+    }
     if (!this.sorted) {
       return dataCopy
     }

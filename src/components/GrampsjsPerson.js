@@ -449,9 +449,10 @@ export class GrampsjsPerson extends GrampsjsObject {
 
     // Personal events: always from main data (timeline may omit undated ones).
     for (const [i, event] of (this.data?.extended?.events || []).entries()) {
+      // The timeline drops undated events; they go last, in stored order.
       const sortKey = timelineOrder.has(event.handle)
         ? timelineOrder.get(event.handle)
-        : event.date?.sortval ?? Infinity
+        : Infinity
       const baseProfile = (this.data?.profile?.events || [])[i] || {}
       entries.push({
         sortKey,
@@ -547,6 +548,8 @@ export class GrampsjsPerson extends GrampsjsObject {
       return html`
         ${chips}
         <grampsjs-events
+          chronological
+          markUndated
           hasShare
           hasAdd
           hasEdit
@@ -565,6 +568,7 @@ export class GrampsjsPerson extends GrampsjsObject {
     return html`
       ${chips}
       <grampsjs-events
+        markUndated
         .appState="${this.appState}"
         .data=${data}
         .profile=${profile}
