@@ -80,3 +80,30 @@ export function mediaHandlesNeeded(citations, sources) {
   }
   return [...handles]
 }
+
+/*
+Tiles grouped by image, in first-seen order: {media, rects, citations,
+whole}. `rects` holds the distinct regions, `whole` is true when some
+reference points at the whole image, and `citations` lists the distinct
+citations.
+*/
+export function groupByImage(tiles) {
+  const groups = new Map()
+  for (const {media, mediaRef, citation} of tiles || []) {
+    if (!groups.has(media.handle)) {
+      groups.set(media.handle, {media, rects: [], citations: [], whole: false})
+    }
+    const group = groups.get(media.handle)
+    if (mediaRef.rect?.length === 4) {
+      if (!group.rects.some(r => r.join(',') === mediaRef.rect.join(','))) {
+        group.rects.push(mediaRef.rect)
+      }
+    } else {
+      group.whole = true
+    }
+    if (!group.citations.some(c => c.handle === citation.handle)) {
+      group.citations.push(citation)
+    }
+  }
+  return [...groups.values()]
+}

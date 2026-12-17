@@ -2,7 +2,11 @@ import {LitElement, html, css} from 'lit'
 
 import {sharedStyles} from '../SharedStyles.js'
 import {GrampsjsAppStateMixin} from '../mixins/GrampsjsAppStateMixin.js'
-import {collectSourceImages, mediaHandlesNeeded} from '../sourceImages.js'
+import {
+  collectSourceImages,
+  groupByImage,
+  mediaHandlesNeeded,
+} from '../sourceImages.js'
 import './GrampsjsImg.js'
 
 // handles per request, to keep URLs short
@@ -30,6 +34,18 @@ export class GrampsjsSourceImages extends GrampsjsAppStateMixin(LitElement) {
         }
         .tile grampsjs-img {
           max-width: 100%;
+        }
+        .frame {
+          position: relative;
+          display: inline-block;
+          max-width: 100%;
+          line-height: 0;
+        }
+        .region {
+          position: absolute;
+          border: 2px solid var(--md-sys-color-primary, #d9480f);
+          box-sizing: border-box;
+          pointer-events: none;
         }
         .caption {
           font-size: 0.875rem;
@@ -133,29 +149,46 @@ export class GrampsjsSourceImages extends GrampsjsAppStateMixin(LitElement) {
     if (!this._tiles.length) {
       return html`<p class="empty">${this._('No items')}</p>`
     }
-    return html`${this._tiles.map(tile => this._renderTile(tile))}`
+    return html`${groupByImage(this._tiles).map(group =>
+      this._renderGroup(group)
+    )}`
   }
 
-  // A region is shown as a wide crop; the image links to the full media page.
-  _renderTile({media, mediaRef, citation}) {
-    const hasRect = mediaRef.rect?.length === 4
+  // One region is shown as a crop; several regions on the same image, or a
+  // whole-image reference, show the whole image with each region outlined.
+  _renderGroup({media, rects, citations, whole}) {
+    const crop = rects.length === 1 && !whole ? rects[0] : null
     return html`
       <div class="tile">
         <a class="image" href="/media/${media.gramps_id}">
-          <grampsjs-img
-            handle="${media.handle}"
-            size="${hasRect ? 800 : 400}"
-            .rect="${hasRect ? mediaRef.rect : []}"
-            mime="${media.mime}"
-            checksum="${media.checksum}"
-            border
-            radius="4"
-          ></grampsjs-img>
+          <span class="frame">
+            <grampsjs-img
+              handle="${media.handle}"
+              size="${crop ? 800 : 600}"
+              .rect="${crop || []}"
+              mime="${media.mime}"
+              checksum="${media.checksum}"
+              border
+              radius="4"
+            ></grampsjs-img>
+            ${crop
+              ? ''
+              : rects.map(
+                  r => html`<span
+                    class="region"
+                    style="left:${r[0]}%;top:${r[1]}%;width:${r[2] -
+                    r[0]}%;height:${r[3] - r[1]}%"
+                  ></span>`
+                )}
+          </span>
         </a>
         <div class="caption">
-          <a href="/citation/${citation.gramps_id}">${citation.gramps_id}</a>
-          ${citation.page ? html` &middot; ${citation.page}` : ''}
-          ${hasRect ? '' : html` &middot; ${this._('whole image')}`}
+          ${citations.map(
+            (citation, i) => html`${i ? html`<br />` : ''}<a
+                href="/citation/${citation.gramps_id}"
+                >${citation.gramps_id}</a
+              >${citation.page ? html` &middot; ${citation.page}` : ''}`
+          )}
         </div>
       </div>
     `

@@ -3,6 +3,7 @@ import {
   citationHandlesOf,
   collectSourceImages,
   mediaHandlesNeeded,
+  groupByImage,
 } from '../../src/sourceImages.js'
 
 describe('citationHandlesOf', () => {
@@ -84,6 +85,40 @@ describe('collectSourceImages', () => {
       ['c1', 'm1'],
       ['c1', 'm2'],
       ['c3', 'm1'],
+    ])
+  })
+})
+
+describe('groupByImage', () => {
+  it('merges regions and citations on the same image', () => {
+    const m1 = {handle: 'm1'}
+    const m2 = {handle: 'm2'}
+    const c1 = {handle: 'c1'}
+    const c2 = {handle: 'c2'}
+    const groups = groupByImage([
+      {media: m1, mediaRef: {rect: [1, 1, 5, 5]}, citation: c1},
+      {media: m2, mediaRef: {}, citation: c1},
+      {media: m1, mediaRef: {rect: [10, 10, 20, 20]}, citation: c2},
+      {media: m1, mediaRef: {rect: [1, 1, 5, 5]}, citation: c2},
+    ])
+    expect(
+      groups.map(g => [
+        g.media.handle,
+        g.rects,
+        g.citations.map(c => c.handle),
+        g.whole,
+      ])
+    ).to.deep.equal([
+      [
+        'm1',
+        [
+          [1, 1, 5, 5],
+          [10, 10, 20, 20],
+        ],
+        ['c1', 'c2'],
+        false,
+      ],
+      ['m2', [], ['c1'], true],
     ])
   })
 })
