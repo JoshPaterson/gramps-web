@@ -46,9 +46,9 @@ export function farthestLabeled(steps) {
 
 // A chain of named relationships, each of a person to the one before, as
 // one phrase about the last person: ['grandmother', 'half-brother',
-// 'husband'] becomes "husband of the half-brother of the grandmother"
+// 'husband'] becomes "husband of half-brother of grandmother"
 export function chainPhrase(labels) {
-  return [...labels].reverse().join(' of the ')
+  return [...labels].reverse().join(' of ')
 }
 
 // The steps of a chain that has no name as a whole, described by its named

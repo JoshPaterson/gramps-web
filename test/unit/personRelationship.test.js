@@ -352,7 +352,7 @@ describe('farthestLabeled', () => {
 describe('chainPhrase', () => {
   it('reads from the last person back', () => {
     expect(chainPhrase(['grandmother', 'half-brother', 'husband'])).toBe(
-      'husband of the half-brother of the grandmother'
+      'husband of half-brother of grandmother'
     )
   })
 })
@@ -384,9 +384,7 @@ describe('describeChain', () => {
 
   it('describes each named part', async () => {
     const found = await describeChain(first, fetchSteps)
-    expect(found.label).toBe(
-      'husband of the half-sister of the half-great-uncle'
-    )
+    expect(found.label).toBe('husband of half-sister of half-great-uncle')
     // the route followed, with relationships to the home person only
     expect(
       found.steps.map(s => [s.handle, s.link, s.relationship_string])

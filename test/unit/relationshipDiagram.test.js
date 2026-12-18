@@ -77,7 +77,7 @@ describe('subLabel', () => {
     const node = label => ({label})
     expect(subLabel(node('father'), true)).toBe('')
     expect(subLabel(node('father'), false)).toBe('father')
-    expect(subLabel(node('sister of the stepmother'), false)).toBe('')
+    expect(subLabel(node('sister of stepmother'), false)).toBe('')
   })
 })
 
