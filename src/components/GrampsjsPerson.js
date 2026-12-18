@@ -20,6 +20,7 @@ import {getSymbols} from '../symbols.js'
 import './GrampsjsImg.js'
 import './GrampsjsEditGender.js'
 import './GrampsjsPersonRelationship.js'
+import {placeWithRegion} from '../placeLabel.js'
 import './GrampsjsFormExternalSearch.js'
 import {fireEvent, objectIconPath, menuSelectionHandler} from '../util.js'
 import {personProfileName} from '../personName.js'
@@ -236,7 +237,7 @@ export class GrampsjsPerson extends GrampsjsObject {
       <span class="event">
         <span class="sym">${birthSymbol}</span>
         ${obj.date || ''} ${obj.place ? this._('in') : ''}
-        ${obj.place_name || obj.place || ''}
+        ${placeWithRegion(obj.place, obj.place_name)}
       </span>
     `
   }
@@ -251,7 +252,7 @@ export class GrampsjsPerson extends GrampsjsObject {
       <span class="event">
         <span class="sym">${deathSymbol}</span>
         ${obj.date || ''} ${obj.place ? this._('in') : ''}
-        ${obj.place_name || obj.place || ''}
+        ${placeWithRegion(obj.place, obj.place_name)}
       </span>
     `
   }
