@@ -23,6 +23,7 @@ describe('exhibits', () => {
     expect(parseExhibit(page)).toEqual({
       name: 'ship',
       title: 'A ship',
+      description: '',
       draft: true,
       html: page,
     })

@@ -6,7 +6,8 @@ import './GrampsjsGallery.js'
 import './GrampsjsNoteContent.js'
 import {GrampsjsAppStateMixin} from '../mixins/GrampsjsAppStateMixin.js'
 import {IMAGE_PLACEHOLDER} from '../inlineImages.js'
-import {formatBlogPostDate} from '../blog.js'
+import {blogPostExhibits, blogPostNote, formatBlogPostDate} from '../blog.js'
+import {parseExhibit} from '../exhibits.js'
 
 export class GrampsjsBlogPostPreview extends GrampsjsAppStateMixin(LitElement) {
   static get styles() {
@@ -93,11 +94,15 @@ export class GrampsjsBlogPostPreview extends GrampsjsAppStateMixin(LitElement) {
     `
   }
 
+  // the start of the post's text, or for a post with an exhibit page and
+  // no text, the page's description
   getPreviewText() {
-    const all = this.data?.extended?.notes[0]?.text?.string?.replaceAll(
-      IMAGE_PLACEHOLDER,
-      ''
-    )
+    const exhibit = blogPostExhibits(this.data)[0]
+    const note = blogPostNote(this.data)
+    if (!note && exhibit) {
+      return parseExhibit(exhibit.text?.string).description
+    }
+    const all = note?.text?.string?.replaceAll(IMAGE_PLACEHOLDER, '')
     if (!all) {
       return ''
     }

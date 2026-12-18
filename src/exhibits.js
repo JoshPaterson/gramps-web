@@ -16,13 +16,15 @@ export function isExhibitNote(note) {
 const meta = (doc, name) =>
   doc.querySelector(`meta[name="${name}"]`)?.getAttribute('content') ?? ''
 
-// An exhibit page as {name, title, draft, html}, from a note's text
+// An exhibit page as {name, title, description, draft, html}, from a
+// note's text
 export function parseExhibit(text) {
   const doc = new DOMParser().parseFromString(text || '', 'text/html')
   const name = meta(doc, 'exhibit-name')
   return {
     name,
     title: doc.title || name,
+    description: meta(doc, 'exhibit-description'),
     draft: meta(doc, 'exhibit-status') === 'draft',
     html: text || '',
   }
