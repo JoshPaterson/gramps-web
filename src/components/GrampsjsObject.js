@@ -117,6 +117,12 @@ const _allTabs = {
       !('source_handle' in data && data.media_list?.length > 0),
     conditionEdit: data => false,
   },
+  contextImages: {
+    title: 'Historical context',
+    condition: data =>
+      citationHandlesOf(data).length > 0 && !('source_handle' in data),
+    conditionEdit: data => false,
+  },
   names: {
     title: '_Names',
     condition: data => 'primary_name' in data,
@@ -421,6 +427,7 @@ export class GrampsjsObject extends GrampsjsAppStateMixin(LitElement) {
       _objectIcon: {type: String},
       _showReferences: {type: Boolean},
       _wide: {type: Boolean},
+      _emptyImageSections: {type: Object, state: true},
     }
   }
 
@@ -437,6 +444,8 @@ export class GrampsjsObject extends GrampsjsAppStateMixin(LitElement) {
     this._sectionObserver = null
     this._currentVisibleSection = ''
     this._wide = false
+    // image sections whose component found nothing to show
+    this._emptyImageSections = {}
     this._resizeObserver = new ResizeObserver(entries => {
       this._wide = entries[0].contentRect.width >= 1200
     })
@@ -452,6 +461,17 @@ export class GrampsjsObject extends GrampsjsAppStateMixin(LitElement) {
     super.disconnectedCallback()
     this._resizeObserver.disconnect()
     this._teardownIntersectionObserver()
+  }
+
+  willUpdate(changedProperties) {
+    super.willUpdate?.(changedProperties)
+    // a new object starts with its image sections shown until they load
+    if (
+      changedProperties.has('data') &&
+      changedProperties.get('data')?.handle !== this.data?.handle
+    ) {
+      this._emptyImageSections = {}
+    }
   }
 
   updated(changedProperties) {
@@ -855,9 +875,12 @@ export class GrampsjsObject extends GrampsjsAppStateMixin(LitElement) {
           ?edit="${this.edit}"
         ></grampsjs-gallery>`
       case 'sourceImages':
+      case 'contextImages':
         return html`<grampsjs-source-images
           .appState="${this.appState}"
           .citationHandles=${citationHandlesOf(this.data)}
+          ?context="${sectionKey === 'contextImages'}"
+          @source-images-count="${this._handleImageCount}"
         ></grampsjs-source-images>`
       case 'metadata':
         return html`
@@ -947,8 +970,17 @@ export class GrampsjsObject extends GrampsjsAppStateMixin(LitElement) {
       key =>
         _allTabs[key].condition(this.data) &&
         (this._showReferences || key !== 'references') &&
-        (key !== 'revisions' || this._showRevisions())
+        (key !== 'revisions' || this._showRevisions()) &&
+        !this._emptyImageSections[key]
     )
+  }
+
+  _handleImageCount(event) {
+    const key = event.detail.context ? 'contextImages' : 'sourceImages'
+    const empty = event.detail.count === 0
+    if (Boolean(this._emptyImageSections[key]) !== empty) {
+      this._emptyImageSections = {...this._emptyImageSections, [key]: empty}
+    }
   }
 
   _showRevisions() {

@@ -43,6 +43,18 @@ export function citationHandlesOf(data) {
 }
 
 /*
+The citations whose source carries the tag `contextTag` (context=true) or
+does not (context=false). Without a tag handle every citation is evidence.
+*/
+export function filterByContext(citations, sources, contextTag, context) {
+  const sourceByHandle = new Map((sources || []).map(s => [s.handle, s]))
+  return (citations || []).filter(citation => {
+    const tags = sourceByHandle.get(citation.source_handle)?.tag_list || []
+    return Boolean(contextTag && tags.includes(contextTag)) === context
+  })
+}
+
+/*
 The tiles to show, in citation order: each is {media, mediaRef, citation}.
 `citations` and `sources` are API objects; `mediaByHandle` maps a media
 handle to its API object. A media object shown with the same region for

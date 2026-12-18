@@ -4,6 +4,7 @@ import {sharedStyles} from '../SharedStyles.js'
 import {GrampsjsAppStateMixin} from '../mixins/GrampsjsAppStateMixin.js'
 import {
   collectSourceImages,
+  filterByContext,
   groupByImage,
   mediaHandlesNeeded,
 } from '../sourceImages.js'
@@ -12,10 +13,16 @@ import './GrampsjsImg.js'
 // handles per request, to keep URLs short
 const CHUNK = 40
 
+// sources with this tag are historical context, not evidence
+const CONTEXT_TAG = 'Context'
+let contextTagPromise = null
+
 /*
 The images behind a list of citations, as a gallery. Each citation shows its
 own media references (cropped to their regions) or, if it has none, the
-images of its source.
+images of its source. With `context` set, only citations of sources tagged
+Context are shown; otherwise only the others. After loading, the element
+fires `source-images-count` with {context, count}.
 */
 export class GrampsjsSourceImages extends GrampsjsAppStateMixin(LitElement) {
   static get styles() {
@@ -59,6 +66,7 @@ export class GrampsjsSourceImages extends GrampsjsAppStateMixin(LitElement) {
   static get properties() {
     return {
       citationHandles: {type: Array},
+      context: {type: Boolean},
       _tiles: {type: Array, state: true},
       _loading: {type: Boolean, state: true},
     }
@@ -67,14 +75,19 @@ export class GrampsjsSourceImages extends GrampsjsAppStateMixin(LitElement) {
   constructor() {
     super()
     this.citationHandles = []
+    this.context = false
     this._tiles = []
     this._loading = false
     this._requested = ''
   }
 
   willUpdate(changed) {
-    if (changed.has('citationHandles') || changed.has('appState')) {
-      const key = (this.citationHandles || []).join(',')
+    if (
+      changed.has('citationHandles') ||
+      changed.has('context') ||
+      changed.has('appState')
+    ) {
+      const key = `${this.context}|${(this.citationHandles || []).join(',')}`
       if (key !== this._requested && this.appState?.apiGet) {
         this._requested = key
         this._load(key)
@@ -101,6 +114,7 @@ export class GrampsjsSourceImages extends GrampsjsAppStateMixin(LitElement) {
     const handles = this.citationHandles || []
     if (!handles.length) {
       this._tiles = []
+      this._announce()
       return
     }
     this._loading = true
@@ -114,32 +128,56 @@ export class GrampsjsSourceImages extends GrampsjsAppStateMixin(LitElement) {
       (a, b) => order.get(a.handle) - order.get(b.handle)
     )
     const sourceHandles = [
-      ...new Set(
-        citations
-          .filter(c => !c.media_list?.length)
-          .map(c => c.source_handle)
-          .filter(Boolean)
-      ),
+      ...new Set(citations.map(c => c.source_handle).filter(Boolean)),
     ]
     const sources = await this._fetchAll(
       'sources',
       sourceHandles,
-      'handle,gramps_id,media_list'
+      'handle,gramps_id,media_list,tag_list'
+    )
+    const shown = filterByContext(
+      citations,
+      sources,
+      await this._contextTag(),
+      this.context
     )
     const media = await this._fetchAll(
       'media',
-      mediaHandlesNeeded(citations, sources),
+      mediaHandlesNeeded(shown, sources),
       'handle,gramps_id,mime,checksum,desc,private'
     )
     if (key !== this._requested) {
       return
     }
     this._tiles = collectSourceImages(
-      citations,
+      shown,
       sources,
       new Map(media.map(m => [m.handle, m]))
     )
     this._loading = false
+    this._announce()
+  }
+
+  _announce() {
+    this.dispatchEvent(
+      new CustomEvent('source-images-count', {
+        detail: {context: this.context, count: this._tiles.length},
+      })
+    )
+  }
+
+  // handle of the Context tag, fetched once per page load
+  _contextTag() {
+    if (!contextTagPromise) {
+      contextTagPromise = this.appState
+        .apiGet('/api/tags/?keys=handle,name')
+        .then(res =>
+          'data' in res
+            ? res.data.find(t => t.name === CONTEXT_TAG)?.handle || ''
+            : ''
+        )
+    }
+    return contextTagPromise
   }
 
   render() {

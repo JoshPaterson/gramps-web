@@ -4,6 +4,7 @@ import {
   collectSourceImages,
   mediaHandlesNeeded,
   groupByImage,
+  filterByContext,
 } from '../../src/sourceImages.js'
 
 describe('citationHandlesOf', () => {
@@ -120,5 +121,29 @@ describe('groupByImage', () => {
       ],
       ['m2', [], ['c1'], true],
     ])
+  })
+})
+
+describe('filterByContext', () => {
+  const sources = [
+    {handle: 's1', tag_list: ['tctx']},
+    {handle: 's2', tag_list: []},
+  ]
+  const citations = [
+    {handle: 'c1', source_handle: 's1'},
+    {handle: 'c2', source_handle: 's2'},
+    {handle: 'c3', source_handle: 'missing'},
+  ]
+  it('splits citations on the source tag', () => {
+    expect(
+      filterByContext(citations, sources, 'tctx', true).map(c => c.handle)
+    ).toEqual(['c1'])
+    expect(
+      filterByContext(citations, sources, 'tctx', false).map(c => c.handle)
+    ).toEqual(['c2', 'c3'])
+  })
+  it('treats everything as evidence without a tag', () => {
+    expect(filterByContext(citations, sources, '', true)).toEqual([])
+    expect(filterByContext(citations, sources, '', false)).toHaveLength(3)
   })
 })
