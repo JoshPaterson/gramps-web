@@ -4,6 +4,10 @@ import {
   connectionLabel,
   marriageConnection,
   orderRelationships,
+  chainPhrase,
+  describeChain,
+  farthestLabeled,
+  directChains,
 } from '../../src/components/GrampsjsPersonRelationship.js'
 
 const step = (handle, link, label) => ({
@@ -314,5 +318,89 @@ describe('GrampsjsPersonRelationship', () => {
     await pending.promise
     await el.updateComplete
     expect(el.shadowRoot.textContent.trim()).toBe('brother')
+  })
+})
+
+describe('farthestLabeled', () => {
+  it('finds the last named step', () => {
+    expect(
+      farthestLabeled([
+        step('a', null, ''),
+        step('b', 'parent', 'mother'),
+        step('c', 'child', 'half-brother'),
+        step('d', 'parent', null),
+      ])
+    ).toBe(2)
+    expect(farthestLabeled([step('a', null, ''), step('b', 'x', null)])).toBe(0)
+  })
+})
+
+describe('chainPhrase', () => {
+  it('reads from the last person back', () => {
+    expect(chainPhrase(['grandmother', 'half-brother', 'husband'])).toBe(
+      'husband of the half-brother of the grandmother'
+    )
+  })
+})
+
+describe('describeChain', () => {
+  // home -> grandmother Joan -> her father -> his son Herbert (half-brother)
+  // -> Herbert's mother -> ... -> cousin Millicent -> husband Everett
+  const first = [
+    step('home', null, ''),
+    step('joan', 'parent', 'grandmother'),
+    step('emelius', 'parent', 'great-grandfather'),
+    step('herbert', 'child', 'half-great-uncle'),
+    step('augustine', 'parent', null),
+    step('millicent', 'child', null),
+    step('everett', 'spouse', null),
+  ]
+  const fromHerbert = [
+    step('herbert', null, ''),
+    step('augustine', 'parent', 'mother'),
+    step('millicent', 'child', 'half-sister'),
+    step('everett', 'spouse', null),
+  ]
+  const fromMillicent = [
+    step('millicent', null, ''),
+    step('everett', 'spouse', 'husband'),
+  ]
+  const fetchSteps = async from =>
+    ({herbert: fromHerbert, millicent: fromMillicent}[from] ?? [])
+
+  it('describes each named part', async () => {
+    expect(await describeChain(first, fetchSteps)).toBe(
+      'husband of the half-sister of the half-great-uncle'
+    )
+  })
+  it('gives up when a part has no name', async () => {
+    expect(await describeChain(first, async () => [])).toBe('')
+  })
+})
+
+describe('directChains', () => {
+  const route = (...steps) => ({steps: [step('home', null, ''), ...steps]})
+  it('drops a chain reaching an ancestor sideways', () => {
+    const viaGrandfather = route(
+      step('mom', 'parent', 'mother'),
+      step('grandpa', 'parent', 'grandfather'),
+      step('aug', 'spouse', 'stepgrandmother')
+    )
+    const viaHerbert = route(
+      step('mom', 'parent', 'mother'),
+      step('grandpa', 'parent', 'grandfather'),
+      step('herb', 'child', 'uncle'),
+      step('aug', 'parent', null)
+    )
+    const viaGrandmother = route(
+      step('mom', 'parent', 'mother'),
+      step('grandma', 'parent', 'grandmother'),
+      step('grandpa', 'spouse', 'stepgrandfather'),
+      step('aug', 'spouse', null)
+    )
+    expect(directChains([viaGrandfather, viaHerbert, viaGrandmother])).toEqual([
+      viaGrandfather,
+      viaHerbert,
+    ])
   })
 })

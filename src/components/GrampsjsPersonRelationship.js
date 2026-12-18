@@ -31,6 +31,71 @@ export function connectionLabel(paths) {
   return ''
 }
 
+// The index of the farthest person on a chain whose relationship to the
+// first person has a name, or 0 if none does
+export function farthestLabeled(steps) {
+  for (let i = (steps?.length ?? 0) - 1; i > 0; i -= 1) {
+    if (steps[i]?.relationship_string) {
+      return i
+    }
+  }
+  return 0
+}
+
+// A chain of named relationships, each of a person to the one before, as
+// one phrase about the last person: ['grandmother', 'half-brother',
+// 'husband'] becomes "husband of the half-brother of the grandmother"
+export function chainPhrase(labels) {
+  return [...labels].reverse().join(' of the ')
+}
+
+// The steps of a chain that has no name as a whole, described by its named
+// parts: the chain is cut at the farthest person with a named relationship
+// and the rest is described from them, using the shortest chain from there
+// that `fetchSteps(fromHandle, toHandle)` returns. Returns '' if some part
+// has no name.
+export async function describeChain(steps, fetchSteps) {
+  const labels = []
+  let current = steps
+  const target = steps?.at(-1)?.handle
+  for (let part = 0; part < 10 && current?.length > 1; part += 1) {
+    const index = farthestLabeled(current)
+    if (index === 0) {
+      return ''
+    }
+    labels.push(current[index].relationship_string)
+    if (index === current.length - 1) {
+      return chainPhrase(labels)
+    }
+    // eslint-disable-next-line no-await-in-loop
+    current = await fetchSteps(current[index].handle, target)
+  }
+  return ''
+}
+
+// The chains that do not wander: a chain is dropped if it reaches one of
+// the first person's direct ancestors other than by going straight up, such
+// as reaching a grandfather as the partner of a grandmother
+export function directChains(paths) {
+  const ancestors = new Set()
+  for (const path of paths ?? []) {
+    for (const step of (path.steps ?? []).slice(1)) {
+      if (step.link !== 'parent') {
+        break
+      }
+      ancestors.add(step.handle)
+    }
+  }
+  return (paths ?? []).filter(path => {
+    const steps = path.steps ?? []
+    let straight = true
+    return steps.slice(1).every(step => {
+      straight = straight && step.link === 'parent'
+      return straight || !ancestors.has(step.handle)
+    })
+  })
+}
+
 // The relationship and number of links of the first chain that goes through
 // a marriage and has a relationship, such as {label: 'father-in-law',
 // links: 2}, or null if no chain does
@@ -134,9 +199,15 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
       return
     }
     if (blood === '') {
-      const label = connectionLabel(data.data)
-      if (label) {
-        this._data = {data: {...relation, relationship_string: label}}
+      const labels = await this._describeRoutes(data.data)
+      if (labels.length && this.getUrl() === url) {
+        this._data = {
+          data: {
+            ...relation,
+            relationship_string: labels[0],
+            other_relationship_strings: labels.slice(1),
+          },
+        }
       }
       return
     }
@@ -156,6 +227,40 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
     }
   }
 
+  // Each distinct route between the people, shortest first. A route with no
+  // name as a whole, such as the husband of a cousin of a half-brother, is
+  // described part by part (in English only).
+  async _describeRoutes(paths) {
+    const labels = []
+    for (const path of directChains(paths)) {
+      let label = path.steps?.at(-1)?.relationship_string
+      if (!label && this._english()) {
+        // eslint-disable-next-line no-await-in-loop
+        label = await describeChain(path.steps, (from, to) =>
+          this._fetchSteps(from, to)
+        )
+      }
+      if (label && !labels.includes(label)) {
+        labels.push(label)
+      }
+    }
+    return labels
+  }
+
+  _english() {
+    return (this.appState.i18n.lang || 'en').startsWith('en')
+  }
+
+  // the steps of the shortest chain between two people, or []
+  async _fetchSteps(from, to) {
+    const res = await this.appState.apiGet(
+      `/api/relations/${from}/${to}/paths?max=1&locale=${
+        this.appState.i18n.lang || 'en'
+      }`
+    )
+    return res?.data?.[0]?.steps ?? []
+  }
+
   // eslint-disable-next-line class-methods-use-this
   renderLoading() {
     return html`<span class="skeleton" style="width:7em;">&nbsp;</span>`
@@ -172,10 +277,13 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
     if (relation === '') {
       return html`${this._('Not Related')}`
     }
-    const other = this._data.data.other_relationship_string
-    if (other) {
+    const {data} = this._data
+    const others = data.other_relationship_strings ?? [
+      data.other_relationship_string,
+    ]
+    if (others.some(Boolean)) {
       return html`${relation}
-        <div class="other">${other}</div>`
+      ${others.filter(Boolean).map(o => html`<div class="other">${o}</div>`)}`
     }
     return html`${relation}`
   }
