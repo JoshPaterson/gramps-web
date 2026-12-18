@@ -7,7 +7,9 @@ import './GrampsjsGallery.js'
 import './GrampsjsNoteContent.js'
 import {GrampsjsAppStateMixin} from '../mixins/GrampsjsAppStateMixin.js'
 import {fetchInlineMedia} from '../inlineImages.js'
-import {formatBlogPostDate} from '../blog.js'
+import {blogPostExhibits, formatBlogPostDate} from '../blog.js'
+import {parseExhibit} from '../exhibits.js'
+import './GrampsjsExhibitFrame.js'
 
 export class GrampsjsBlogPost extends GrampsjsAppStateMixin(LitElement) {
   static get styles() {
@@ -53,6 +55,11 @@ export class GrampsjsBlogPost extends GrampsjsAppStateMixin(LitElement) {
         #note-wrapper {
           margin: 0 auto;
           max-width: 40em;
+        }
+
+        grampsjs-exhibit-frame {
+          margin: 3em auto 0;
+          max-width: 1200px;
         }
 
         grampsjs-note-content {
@@ -127,6 +134,12 @@ export class GrampsjsBlogPost extends GrampsjsAppStateMixin(LitElement) {
                 `
               : ''}
           </div>
+          ${blogPostExhibits(this.source).map(
+            note => html`<grampsjs-exhibit-frame
+              .appState="${this.appState}"
+              .exhibit="${parseExhibit(note.text?.string)}"
+            ></grampsjs-exhibit-frame>`
+          )}
         </div>
       </div>
     `

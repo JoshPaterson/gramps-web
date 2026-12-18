@@ -2,6 +2,7 @@
 // stored as a source attribute.
 
 import {intlLocale, makeHandle, toWritableObject} from './util.js'
+import {isExhibitNote} from './exhibits.js'
 
 // The source attribute type holding a post's date as "YYYY-MM-DD".
 export const BLOG_DATE_ATTRIBUTE = 'Date'
@@ -54,12 +55,23 @@ export function withBlogDate(attributeList, value) {
   ]
 }
 
-// The first note of a post that exists, from its extended notes.
+// The first note of a post that exists and is not an exhibit page, from its
+// extended notes: the post's text.
 export function blogPostNote(source) {
+  return blogPostNotes(source).find(note => !isExhibitNote(note))
+}
+
+// The exhibit pages among a post's notes, in order
+export function blogPostExhibits(source) {
+  return blogPostNotes(source).filter(isExhibitNote)
+}
+
+// A post's notes that exist, from its extended notes
+function blogPostNotes(source) {
   const notes = source?.extended?.notes ?? []
   return (source?.note_list ?? [])
     .map(handle => notes.find(note => note?.handle === handle))
-    .find(Boolean)
+    .filter(Boolean)
 }
 
 // A post's date as {date, utc}. It is the date attribute if the source has
