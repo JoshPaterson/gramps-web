@@ -258,8 +258,11 @@ export class GrampsjsPerson extends GrampsjsObject {
   }
 
   _renderRelation() {
-    if (!this.homePersonDetails.handle) {
-      // no home person set
+    if (
+      !this.homePersonDetails.handle ||
+      this.homePersonDetails.handle === this.data.handle
+    ) {
+      // no home person set, or this is the home person
       return ''
     }
     return html`
