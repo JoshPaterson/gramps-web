@@ -265,7 +265,12 @@ export class GrampsjsSearchBox extends GrampsjsAppStateMixin(LitElement) {
 
   _renderTypes() {
     return html`
-      <div class="types" role="group" aria-label="${this._('Filter')}">
+      <div
+        class="types"
+        role="group"
+        aria-label="${this._('Filter')}"
+        @mousedown="${this._keepInputFocus}"
+      >
         ${primaryObjectTypes.map(type => {
           const label = this._(capitalize(objectTypeToEndpoint[type]))
           return html`<button
@@ -285,6 +290,12 @@ export class GrampsjsSearchBox extends GrampsjsAppStateMixin(LitElement) {
         })}
       </div>
     `
+  }
+
+  // Safari does not focus a clicked button, so the focus would leave the
+  // field for the page and close the panel; it stays in the field instead
+  _keepInputFocus(event) {
+    event.preventDefault()
   }
 
   _toggleType(type) {
