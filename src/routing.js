@@ -180,6 +180,8 @@ export function pageTitleDetail({page, pageId}, pageTitle) {
 // Each is {title, href, literal}: href leads to the page the part names, and
 // a literal title, such as a Gramps ID, is shown without translation. A page
 // in DETAIL_PAGES ends with `detail`, the title its view reported, once known.
+// An object page ends with its name as `detail`, or its ID until that is
+// known.
 // A DNA match has the title of the matches page, leading to the matches of
 // the first of its two people; the page names the match itself.
 export function pageTitleParts({page, pageId, pageId2}, detail = '') {
@@ -194,7 +196,7 @@ export function pageTitleParts({page, pageId, pageId2}, detail = '') {
     const [title, path] = OBJECT_LIST_PAGES[page]
     return [
       {title, href: `/${path}`},
-      {title: pageId, literal: true},
+      {title: detail || pageId, literal: true},
     ]
   }
   if (LISTS_PAGES.includes(page)) {

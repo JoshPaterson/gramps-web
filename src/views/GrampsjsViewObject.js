@@ -1,6 +1,6 @@
 /* eslint-disable no-param-reassign */
 /* eslint-disable class-methods-use-this */
-import {css, html} from 'lit'
+import {css, html, render} from 'lit'
 
 import {mdiPencil} from '@mdi/js'
 import '@material/web/fab/fab.js'
@@ -11,6 +11,7 @@ import {GrampsjsView} from './GrampsjsView.js'
 import {
   fireEvent,
   moveTo,
+  objectDescription,
   objectTypeToEndpoint,
   changeParticipantRefs,
   toWritableObject,
@@ -246,6 +247,7 @@ export class GrampsjsViewObject extends GrampsjsView {
               })
             )
             this._handleObjectLoaded(this._data)
+            this._reportTitle()
           }
         } else if ('error' in data) {
           this.error = true
@@ -267,6 +269,28 @@ export class GrampsjsViewObject extends GrampsjsView {
   }
 
   _handleObjectLoaded() {}
+
+  // Name the object in the top bar and the browser tab, in place of its ID
+  _reportTitle() {
+    const {page, pageId} = this.appState.path
+    if (!pageId || this._data.gramps_id !== pageId) {
+      return
+    }
+    // objectDescription gives a template; its text is the name
+    const div = document.createElement('div')
+    render(
+      objectDescription(
+        this._className,
+        this._data,
+        this.appState.i18n.strings
+      ),
+      div
+    )
+    const title = div.textContent.replace(/\s+/g, ' ').trim()
+    if (title) {
+      fireEvent(this, 'page-title:changed', {page, pageId, title})
+    }
+  }
 
   // resolves once this element and the components it renders have updated
   async _renderComplete() {

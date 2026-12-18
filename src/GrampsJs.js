@@ -1031,11 +1031,12 @@ export class GrampsJs extends LitElement {
   _updateTitle() {
     const {page, pageId} = this.appState.path
     const suffix = getTreeName(this.appState) || 'Gramps Web'
+    const detail = pageTitleDetail(this.appState.path, this._pageTitle)
     if (OBJECT_PAGES.has(page) && pageId) {
-      document.title = `${pageId} · ${suffix}`
+      // an object's name is shown as it is, without translation
+      document.title = `${detail || pageId} · ${suffix}`
       return
     }
-    const detail = pageTitleDetail(this.appState.path, this._pageTitle)
     if (detail) {
       document.title = `${this._(detail)} · ${suffix}`
       return

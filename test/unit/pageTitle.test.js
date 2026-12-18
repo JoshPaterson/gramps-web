@@ -33,6 +33,15 @@ describe('pageTitleParts', () => {
     ])
   })
 
+  it('names an object page by its name once known', () => {
+    expect(
+      pageTitleParts({page: 'person', pageId: 'I0044'}, 'Clement Burnett')
+    ).toEqual([
+      {title: 'People', href: '/people'},
+      {title: 'Clement Burnett', literal: true},
+    ])
+  })
+
   it('names each DNA page', () => {
     expect(pageTitleParts({page: 'dna-matches', pageId: 'I1'})).toEqual([
       {title: 'DNA matches'},
