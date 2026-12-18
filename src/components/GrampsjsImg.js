@@ -10,8 +10,40 @@ import {mdiImageBroken, mdiPlayCircle} from '@mdi/js'
 
 import {sharedStyles} from '../SharedStyles.js'
 import {getMediaUrl, getThumbnailUrl, getThumbnailUrlCropped} from '../api.js'
-import {hasThumbnail, mediaIconPath, normalizeRect} from '../util.js'
+import {
+  circumscribedSquareRect,
+  hasThumbnail,
+  mediaIconPath,
+  normalizeRect,
+} from '../util.js'
 import './GrampsjsIcon.js'
+
+// Promises of images' aspect ratios (width over height), by handle and
+// checksum, so that each image's is fetched once
+const aspectRatios = new Map()
+
+// Resolves to the image's width over its height, from a small thumbnail of
+// the whole image, or to null if it does not load
+function imageAspectRatio(handle, checksum) {
+  const key = `${handle}:${checksum ?? ''}`
+  if (!aspectRatios.has(key)) {
+    const promise = new Promise(resolve => {
+      const img = new Image()
+      img.onload = () =>
+        resolve(
+          img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : null
+        )
+      img.onerror = () => resolve(null)
+      img.src = getThumbnailUrl(handle, 200, false, checksum)
+    })
+    promise.then(aspect => {
+      // try again next time, e.g. after the token is refreshed
+      if (aspect === null) aspectRatios.delete(key)
+    })
+    aspectRatios.set(key, promise)
+  }
+  return aspectRatios.get(key)
+}
 
 class GrampsjsImg extends LitElement {
   static get styles() {
@@ -44,6 +76,12 @@ class GrampsjsImg extends LitElement {
 
         .round {
           border-radius: 50%;
+        }
+
+        .pending {
+          display: block;
+          max-width: 100%;
+          background-color: var(--grampsjs-color-icon-background);
         }
 
         .bordered {
@@ -112,6 +150,7 @@ class GrampsjsImg extends LitElement {
       fallbackIcon: {type: String},
       _error: {type: Boolean},
       _imgGeneration: {type: Number},
+      _aspect: {type: Number},
     }
   }
 
@@ -129,6 +168,9 @@ class GrampsjsImg extends LitElement {
     this.fallbackIcon = ''
     this._error = false
     this._imgGeneration = 0
+    // the image's aspect ratio, for round portraits of a region: undefined
+    // until it is known, null if it could not be found
+    this._aspect = undefined
     this._handleTokenRefreshed = this._handleTokenRefreshed.bind(this)
   }
 
@@ -171,6 +213,33 @@ class GrampsjsImg extends LitElement {
       changedProps.has('checksum')
     ) {
       this._error = false
+    }
+    if (changedProps.has('handle') || changedProps.has('checksum')) {
+      this._aspect = undefined
+    }
+    if (this._aspect === undefined && this._isRoundRegion()) {
+      this._fetchAspect()
+    }
+  }
+
+  // Whether the image is a round portrait of a region of the image, which
+  // shows the circle around the whole region
+  _isRoundRegion() {
+    return (
+      this.circle &&
+      this.square &&
+      this.size > 0 &&
+      !!this.handle &&
+      normalizeRect(this.rect) !== null &&
+      hasThumbnail(this.mime)
+    )
+  }
+
+  async _fetchAspect() {
+    const {handle, checksum} = this
+    const aspect = await imageAspectRatio(handle, checksum)
+    if (handle === this.handle && checksum === this.checksum) {
+      this._aspect = aspect
     }
   }
 
@@ -367,7 +436,25 @@ class GrampsjsImg extends LitElement {
 
   _renderThumb() {
     const rect = normalizeRect(this.rect)
+    if (rect && this._isRoundRegion()) {
+      if (this._aspect === undefined) {
+        return this._renderPending()
+      }
+      // without the aspect ratio, the circle inside the region
+      return this._renderImageCropped(
+        circumscribedSquareRect(rect, this._aspect) ?? rect
+      )
+    }
     return rect ? this._renderImageCropped(rect) : this._renderImage()
+  }
+
+  // An empty circle of the portrait's size while its aspect ratio loads
+  _renderPending() {
+    const size = this.displayHeight || this.size
+    return html`<span
+      class="pending round"
+      style="width:${size}px;height:${size}px"
+    ></span>`
   }
 
   _renderFull() {

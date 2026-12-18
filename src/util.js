@@ -859,6 +859,35 @@ export function normalizeRect(rect) {
   return [left, top, right, bottom]
 }
 
+// The square region, in percent of the image, whose inscribed circle is the
+// circle circumscribing `rect`, for round portraits that show all of a
+// region. `aspect` is the image's width over its height. Where that square
+// would reach past the image, it is moved inside it, and made smaller only
+// if it is larger than the image's shorter side. Returns null for an invalid
+// rect or aspect.
+export function circumscribedSquareRect(rect, aspect) {
+  const normalized = normalizeRect(rect)
+  if (!normalized || !Number.isFinite(aspect) || aspect <= 0) {
+    return null
+  }
+  const [x1, y1, x2, y2] = normalized
+  // in units of 1/100 of the image's height, so that both axes have the same scale
+  const width = 100 * aspect
+  const height = 100
+  const side = Math.min(Math.hypot((x2 - x1) * aspect, y2 - y1), width, height)
+  const centerX = ((x1 + x2) / 2) * aspect
+  const centerY = (y1 + y2) / 2
+  const left = Math.max(0, Math.min(width - side, centerX - side / 2))
+  const top = Math.max(0, Math.min(height - side, centerY - side / 2))
+  // whole percent, rounded outwards: the server crops the excess to a square
+  return [
+    Math.max(0, Math.floor(left / aspect)),
+    Math.max(0, Math.floor(top)),
+    Math.min(100, Math.ceil((left + side) / aspect)),
+    Math.min(100, Math.ceil(top + side)),
+  ]
+}
+
 export function isValidRect(rect) {
   return normalizeRect(rect) !== null
 }
