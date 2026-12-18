@@ -2,6 +2,7 @@ import {describe, it, expect} from 'vitest'
 import {
   columnLayout,
   layoutRoute,
+  layoutRoutes,
   subLabel,
   routeFor,
 } from '../../src/relationshipDiagram.js'
@@ -74,10 +75,9 @@ describe('layoutRoute', () => {
 describe('subLabel', () => {
   it('shows short labels between the ends only', () => {
     const node = label => ({label})
-    expect(subLabel(node('father'), 0, 3)).toBe('')
-    expect(subLabel(node('father'), 1, 3)).toBe('father')
-    expect(subLabel(node('husband'), 2, 3)).toBe('')
-    expect(subLabel(node('sister of the stepmother'), 1, 3)).toBe('')
+    expect(subLabel(node('father'), true)).toBe('')
+    expect(subLabel(node('father'), false)).toBe('father')
+    expect(subLabel(node('sister of the stepmother'), false)).toBe('')
   })
 })
 
@@ -112,5 +112,49 @@ describe('columnLayout', () => {
     })
     expect(widths).toEqual([170, 100, 300])
     expect(lefts).toEqual([0, 210, 350])
+  })
+})
+
+describe('layoutRoutes', () => {
+  // a sister-in-law who is also a first cousin once removed: the brother
+  // married a woman a generation below him
+  const marriage = [
+    step('me', null),
+    step('brother', 'sibling', 'brother'),
+    step('carol', 'spouse', 'sister-in-law'),
+  ]
+  const blood = [
+    step('me', null),
+    step('mom', 'parent', 'mother'),
+    step('grandpa', 'parent', 'grandfather'),
+    step('uncle', 'child', 'uncle'),
+    step('cousin', 'child', 'first cousin'),
+    step('carol', 'child', 'first cousin once removed'),
+  ]
+
+  it('places each person once, on the blood route generations', () => {
+    const {nodes, edges, cols, rows} = layoutRoutes([marriage, blood])
+    const at = Object.fromEntries(nodes.map(n => [n.handle, [n.col, n.row]]))
+    expect(at).toEqual({
+      me: [0, 2],
+      mom: [0, 1],
+      grandpa: [0, 0],
+      brother: [1, 2],
+      uncle: [2, 1],
+      cousin: [2, 2],
+      carol: [2, 3],
+    })
+    expect(edges).toHaveLength(7)
+    const spouse = edges.find(e => e.kind === 'marriage')
+    expect([nodes[spouse.from].handle, nodes[spouse.to].handle]).toEqual([
+      'brother',
+      'carol',
+    ])
+    expect(spouse.across).toBe(true)
+    expect([cols, rows]).toEqual([3, 4])
+  })
+
+  it('lays out one route like layoutRoute', () => {
+    expect(layoutRoutes([blood])).toEqual(layoutRoute(blood))
   })
 })

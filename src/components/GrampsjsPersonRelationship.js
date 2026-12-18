@@ -158,7 +158,7 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
     return {
       person1: {type: String},
       person2: {type: String},
-      _route: {type: Array, state: true},
+      _routes: {type: Array, state: true},
     }
   }
 
@@ -166,8 +166,8 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
     super()
     this.person1 = ''
     this.person2 = ''
-    // the steps of the route the shown relationship follows
-    this._route = []
+    // the steps of the routes the shown relationships follow
+    this._routes = []
   }
 
   getUrl() {
@@ -183,7 +183,7 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
   // be related more closely through a marriage, such as a father-in-law
   // who is also a fifteenth cousin: then both are shown, closest first.
   async _updateGetData(url) {
-    this._route = []
+    this._routes = []
     await super._updateGetData(url)
     const relation = this._data?.data
     if (
@@ -210,11 +210,12 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
       const found = await this._describeClosest(paths)
       if (found && this.getUrl() === url) {
         this._data = {data: {...relation, relationship_string: found.label}}
-        this._route = found.steps
+        this._routes = [found.steps]
       }
       return
     }
     let shown = blood
+    let also = null
     // a chain through a marriage has at least two links, so it cannot be
     // closer than a parent, sibling or grandparent
     if (distance > 2) {
@@ -225,6 +226,7 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
       )
       if (second) {
         shown = first
+        also = second
         this._data = {
           data: {
             ...relation,
@@ -234,7 +236,10 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
         }
       }
     }
-    this._route = routeFor(paths, shown, shown === blood)?.steps ?? []
+    this._routes = [
+      routeFor(paths, shown, shown === blood)?.steps,
+      also && routeFor(paths, also, also === blood)?.steps,
+    ].filter(steps => steps?.length > 1)
   }
 
   // The relationship along the shortest route that has one. A route with no
@@ -292,10 +297,10 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
     const other = this._data.data.other_relationship_string
     return html`${relation}
     ${other ? html`<div class="other">${other}</div>` : ''}
-    ${this._route.length > 1
+    ${this._routes.length
       ? html`<grampsjs-relationship-diagram
           .appState="${this.appState}"
-          .steps="${this._route}"
+          .routes="${this._routes}"
         ></grampsjs-relationship-diagram>`
       : ''}`
   }
