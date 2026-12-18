@@ -54,25 +54,35 @@ export function chainPhrase(labels) {
 // The steps of a chain that has no name as a whole, described by its named
 // parts: the chain is cut at the farthest person with a named relationship
 // and the rest is described from them, using the shortest chain from there
-// that `fetchSteps(fromHandle, toHandle)` returns. Returns '' if some part
+// that `fetchSteps(fromHandle, toHandle)` returns. Returns {label, steps},
+// the steps being the route the description follows, or null if some part
 // has no name.
 export async function describeChain(steps, fetchSteps) {
   const labels = []
+  // the people the description passes through, in order; after the first
+  // part their relationships are to someone else, so they are dropped
+  const route = []
   let current = steps
   const target = steps?.at(-1)?.handle
   for (let part = 0; part < 10 && current?.length > 1; part += 1) {
     const index = farthestLabeled(current)
     if (index === 0) {
-      return ''
+      return null
     }
     labels.push(current[index].relationship_string)
+    const taken = current.slice(part === 0 ? 0 : 1, index + 1)
+    route.push(
+      ...(part === 0
+        ? taken
+        : taken.map(step => ({...step, relationship_string: ''})))
+    )
     if (index === current.length - 1) {
-      return chainPhrase(labels)
+      return {label: chainPhrase(labels), steps: route}
     }
     // eslint-disable-next-line no-await-in-loop
     current = await fetchSteps(current[index].handle, target)
   }
-  return ''
+  return null
 }
 
 // The chains that do not wander: a chain is dropped if it reaches one of
@@ -232,15 +242,18 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
   // described part by part (in English only).
   async _describeClosest(paths) {
     for (const path of directChains(paths)) {
-      let label = path.steps?.at(-1)?.relationship_string
-      if (!label && this._english()) {
-        // eslint-disable-next-line no-await-in-loop
-        label = await describeChain(path.steps, (from, to) =>
-          this._fetchSteps(from, to)
-        )
-      }
+      const label = path.steps?.at(-1)?.relationship_string
       if (label) {
         return {label, steps: path.steps}
+      }
+      if (this._english()) {
+        // eslint-disable-next-line no-await-in-loop
+        const found = await describeChain(path.steps, (from, to) =>
+          this._fetchSteps(from, to)
+        )
+        if (found) {
+          return found
+        }
       }
     }
     return null

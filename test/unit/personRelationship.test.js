@@ -369,12 +369,25 @@ describe('describeChain', () => {
     ({herbert: fromHerbert, millicent: fromMillicent}[from] ?? [])
 
   it('describes each named part', async () => {
-    expect(await describeChain(first, fetchSteps)).toBe(
+    const found = await describeChain(first, fetchSteps)
+    expect(found.label).toBe(
       'husband of the half-sister of the half-great-uncle'
     )
+    // the route followed, with relationships to the home person only
+    expect(
+      found.steps.map(s => [s.handle, s.link, s.relationship_string])
+    ).toEqual([
+      ['home', null, ''],
+      ['joan', 'parent', 'grandmother'],
+      ['emelius', 'parent', 'great-grandfather'],
+      ['herbert', 'child', 'half-great-uncle'],
+      ['augustine', 'parent', ''],
+      ['millicent', 'child', ''],
+      ['everett', 'spouse', ''],
+    ])
   })
   it('gives up when a part has no name', async () => {
-    expect(await describeChain(first, async () => [])).toBe('')
+    expect(await describeChain(first, async () => [])).toBe(null)
   })
 })
 
