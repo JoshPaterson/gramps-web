@@ -93,6 +93,8 @@ describe('routeFor', () => {
     expect(routeFor([inLaw, blood], 'something else', true)).toBe(blood)
     expect(routeFor([inLaw, blood], 'something else', false)).toBe(inLaw)
     expect(routeFor([], 'x', true)).toBe(null)
+    // no route without a marriage: none for a blood relationship
+    expect(routeFor([inLaw], 'father', true)).toBe(null)
   })
 })
 

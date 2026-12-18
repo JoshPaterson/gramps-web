@@ -236,10 +236,32 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
         }
       }
     }
-    this._routes = [
-      routeFor(paths, shown, shown === blood)?.steps,
-      also && routeFor(paths, also, also === blood)?.steps,
-    ].filter(steps => steps?.length > 1)
+    const routes = []
+    for (const label of [shown, also].filter(Boolean)) {
+      // eslint-disable-next-line no-await-in-loop
+      routes.push(await this._routeFor(paths, label, label === blood))
+    }
+    if (this.getUrl() === url) {
+      this._routes = routes.filter(steps => steps?.length > 1)
+    }
+  }
+
+  // The steps of the route a label follows. A blood relationship can be
+  // farther than the shortest routes loaded, which may all go through a
+  // marriage: then the shortest route without one is loaded.
+  async _routeFor(paths, label, isBlood) {
+    const found = routeFor(paths, label, isBlood)
+    if (!isBlood || (found && !found.steps?.some(s => s.link === 'spouse'))) {
+      return found?.steps
+    }
+    const res = await this.appState.apiGet(
+      `/api/relations/${this.person1}/${
+        this.person2
+      }/paths?max=1&blood_only=true&depth=15&locale=${
+        this.appState.i18n.lang || 'en'
+      }`
+    )
+    return res?.data?.[0]?.steps
   }
 
   // The relationship along the shortest route that has one. A route with no

@@ -159,14 +159,20 @@ export function layoutRoutes(routes) {
 }
 
 // The route that a relationship label belongs to: the first route whose
-// last step carries the label, else the first route with no marriage in it
-// (a blood relationship), else the first route
+// last step carries the label (with no marriage in it, for a blood
+// relationship), else for a blood relationship the first route with no
+// marriage in it, else for any other the first route; null if none fits
 export function routeFor(paths, label, blood) {
   const list = paths || []
   return (
-    list.find(p => label && p.steps?.at(-1)?.relationship_string === label) ||
+    list.find(
+      p =>
+        label &&
+        p.steps?.at(-1)?.relationship_string === label &&
+        !(blood && p.steps.some(s => s.link === 'spouse'))
+    ) ||
     (blood ? list.find(p => !p.steps?.some(s => s.link === 'spouse')) : null) ||
-    list[0] ||
+    (blood ? null : list[0]) ||
     null
   )
 }

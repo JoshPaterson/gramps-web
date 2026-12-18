@@ -221,7 +221,7 @@ describe('GrampsjsPersonRelationship', () => {
     })
     element = el
     document.body.append(el)
-    await vi.waitFor(() => expect(pathCalls(apiGet)).toHaveLength(1))
+    await vi.waitFor(() => expect(pathCalls(apiGet).length).toBeGreaterThan(0))
     expect(await settled(el)).toBe('grandfather')
     expect(el.shadowRoot.querySelector('.other')).toBe(null)
   })
@@ -242,6 +242,20 @@ describe('GrampsjsPersonRelationship', () => {
     )
     expect(el.shadowRoot.querySelector('.other').textContent).toBe(
       'fifteenth cousin'
+    )
+  })
+
+  it('loads the blood route when the shortest routes all marry', async () => {
+    const {el, apiGet} = createElement({
+      relations: {'A-C': blood('fifteenth cousin', 16, 15)},
+      paths: {'A-C': Promise.resolve({data: [fatherInLaw]})},
+    })
+    element = el
+    document.body.append(el)
+    await vi.waitFor(() =>
+      expect(
+        pathCalls(apiGet).some(([url]) => url.includes('blood_only=true'))
+      ).toBe(true)
     )
   })
 
