@@ -101,13 +101,17 @@ export class GrampsjsBlogPost extends GrampsjsAppStateMixin(LitElement) {
     if (Object.keys(this.source).length === 0) {
       return html``
     }
+    // a post with an exhibit page leaves its title and byline to the page
+    const exhibits = blogPostExhibits(this.source)
     return html`
       <div class="blog-preview">
-        <h2>${this.source.title}</h2>
-        <h3 class="author">
-          ${this.source.author} ~
-          ${formatBlogPostDate(this.source, this.appState.i18n.lang)}
-        </h3>
+        ${exhibits.length
+          ? ''
+          : html`<h2>${this.source.title}</h2>
+              <h3 class="author">
+                ${this.source.author} ~
+                ${formatBlogPostDate(this.source, this.appState.i18n.lang)}
+              </h3>`}
         <div id="image">
           ${this.source?.media_list?.length ? this._renderImage() : ''}
         </div>
@@ -134,7 +138,7 @@ export class GrampsjsBlogPost extends GrampsjsAppStateMixin(LitElement) {
                 `
               : ''}
           </div>
-          ${blogPostExhibits(this.source).map(
+          ${exhibits.map(
             note => html`<grampsjs-exhibit-frame
               .appState="${this.appState}"
               .exhibit="${parseExhibit(note.text?.string)}"
