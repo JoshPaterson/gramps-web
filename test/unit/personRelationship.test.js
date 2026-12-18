@@ -148,6 +148,9 @@ function deferred() {
 
 function createElement({version = '3.26.0', relations = {}, paths = {}}) {
   const apiGet = vi.fn(url => {
+    if (!url.startsWith('/api/relations/')) {
+      return Promise.resolve({data: []})
+    }
     const [, person1, person2, rest] = url.match(
       /^\/api\/relations\/([^/]+)\/([^/?]+)(\/paths)?/
     )
@@ -211,14 +214,16 @@ describe('GrampsjsPersonRelationship', () => {
     )
   })
 
-  it('keeps a close blood relationship without loading the chains', async () => {
+  it('keeps a close blood relationship alone', async () => {
     const {el, apiGet} = createElement({
       relations: {'A-C': blood('grandfather', 2, 0)},
+      paths: {'A-C': Promise.resolve({data: [fatherInLaw]})},
     })
     element = el
     document.body.append(el)
+    await vi.waitFor(() => expect(pathCalls(apiGet)).toHaveLength(1))
     expect(await settled(el)).toBe('grandfather')
-    expect(pathCalls(apiGet)).toHaveLength(0)
+    expect(el.shadowRoot.querySelector('.other')).toBe(null)
   })
 
   it('shows a closer relationship through a marriage first', async () => {

@@ -1,0 +1,92 @@
+import {describe, it, expect} from 'vitest'
+import {layoutRoute, subLabel, routeFor} from '../../src/relationshipDiagram.js'
+
+const step = (handle, link, label = '') => ({
+  handle,
+  link,
+  relationship_string: label,
+})
+
+describe('layoutRoute', () => {
+  it('places an in-law route on generations and stretches', () => {
+    const {nodes, edges, cols, rows} = layoutRoute([
+      step('home', null),
+      step('parent', 'parent', 'father'),
+      step('joan', 'parent', 'grandmother'),
+      step('emelius', 'parent', 'great-grandfather'),
+      step('augustine', 'spouse', 'stepgreat-grandmother'),
+      step('sister', 'sibling'),
+      step('child', 'child'),
+      step('millicent', 'child'),
+      step('everett', 'spouse'),
+    ])
+    expect(nodes.map(n => [n.handle, n.col, n.row])).toEqual([
+      ['home', 0, 3],
+      ['parent', 0, 2],
+      ['joan', 0, 1],
+      ['emelius', 0, 0],
+      ['augustine', 1, 0],
+      ['sister', 2, 0],
+      ['child', 2, 1],
+      ['millicent', 2, 2],
+      ['everett', 3, 2],
+    ])
+    expect(edges.map(e => e.kind)).toEqual([
+      'blood',
+      'blood',
+      'blood',
+      'marriage',
+      'blood',
+      'blood',
+      'blood',
+      'marriage',
+    ])
+    expect([cols, rows]).toEqual([4, 4])
+  })
+
+  it('turns into a new column at a common ancestor', () => {
+    const {nodes} = layoutRoute([
+      step('me', null),
+      step('mom', 'parent'),
+      step('grandpa', 'parent'),
+      step('uncle', 'child'),
+      step('cousin', 'child'),
+    ])
+    expect(nodes.map(n => [n.col, n.row])).toEqual([
+      [0, 2],
+      [0, 1],
+      [0, 0],
+      [1, 1],
+      [1, 2],
+    ])
+  })
+
+  it('handles an empty route', () => {
+    expect(layoutRoute([])).toEqual({nodes: [], edges: [], cols: 0, rows: 0})
+  })
+})
+
+describe('subLabel', () => {
+  it('shows short labels between the ends only', () => {
+    const node = label => ({label})
+    expect(subLabel(node('father'), 0, 3)).toBe('')
+    expect(subLabel(node('father'), 1, 3)).toBe('father')
+    expect(subLabel(node('husband'), 2, 3)).toBe('')
+    expect(subLabel(node('sister of the stepmother'), 1, 3)).toBe('')
+  })
+})
+
+describe('routeFor', () => {
+  const blood = {steps: [step('a', null), step('b', 'parent', 'father')]}
+  const inLaw = {
+    steps: [step('a', null), step('c', 'spouse', 'wife'), step('b', 'parent')],
+  }
+  it('finds the route ending in the label', () => {
+    expect(routeFor([inLaw, blood], 'father', true)).toBe(blood)
+  })
+  it('falls back to a route without marriages for a blood label', () => {
+    expect(routeFor([inLaw, blood], 'something else', true)).toBe(blood)
+    expect(routeFor([inLaw, blood], 'something else', false)).toBe(inLaw)
+    expect(routeFor([], 'x', true)).toBe(null)
+  })
+})

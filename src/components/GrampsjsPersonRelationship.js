@@ -5,6 +5,8 @@ Component showing the relationship string for two people by handle
 import {css, html} from 'lit'
 import {GrampsjsConnectedComponent} from './GrampsjsConnectedComponent.js'
 import {apiVersionAtLeast} from '../util.js'
+import {routeFor} from '../relationshipDiagram.js'
+import './GrampsjsRelationshipDiagram.js'
 
 // The chains of family links between two people are available from Gramps
 // Web API 3.26 on
@@ -146,6 +148,7 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
     return {
       person1: {type: String},
       person2: {type: String},
+      _route: {type: Array, state: true},
     }
   }
 
@@ -153,6 +156,8 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
     super()
     this.person1 = ''
     this.person2 = ''
+    // the steps of the route the shown relationship follows
+    this._route = []
   }
 
   getUrl() {
@@ -168,6 +173,7 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
   // be related more closely through a marriage, such as a father-in-law
   // who is also a fifteenth cousin: then both are shown, closest first.
   async _updateGetData(url) {
+    this._route = []
     await super._updateGetData(url)
     const relation = this._data?.data
     if (
@@ -180,11 +186,6 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
     }
     const blood = relation.relationship_string
     const distance = bloodDistance(relation)
-    // a chain through a marriage has at least two links, so it cannot be
-    // closer than a parent, sibling or grandparent
-    if (blood !== '' && !(distance > 2)) {
-      return
-    }
     const data = await this.appState.apiGet(
       `/api/relations/${this.person1}/${this.person2}/paths?max=5&locale=${
         this.appState.i18n.lang || 'en'
@@ -194,27 +195,36 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
     if (this.getUrl() !== url) {
       return
     }
+    const paths = data?.data ?? []
     if (blood === '') {
-      const label = await this._describeClosest(data.data)
-      if (label && this.getUrl() === url) {
-        this._data = {data: {...relation, relationship_string: label}}
+      const found = await this._describeClosest(paths)
+      if (found && this.getUrl() === url) {
+        this._data = {data: {...relation, relationship_string: found.label}}
+        this._route = found.steps
       }
       return
     }
-    const [first, second] = orderRelationships(
-      blood,
-      distance,
-      marriageConnection(data.data)
-    )
-    if (second) {
-      this._data = {
-        data: {
-          ...relation,
-          relationship_string: first,
-          other_relationship_string: second,
-        },
+    let shown = blood
+    // a chain through a marriage has at least two links, so it cannot be
+    // closer than a parent, sibling or grandparent
+    if (distance > 2) {
+      const [first, second] = orderRelationships(
+        blood,
+        distance,
+        marriageConnection(paths)
+      )
+      if (second) {
+        shown = first
+        this._data = {
+          data: {
+            ...relation,
+            relationship_string: first,
+            other_relationship_string: second,
+          },
+        }
       }
     }
+    this._route = routeFor(paths, shown, shown === blood)?.steps ?? []
   }
 
   // The relationship along the shortest route that has one. A route with no
@@ -230,10 +240,10 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
         )
       }
       if (label) {
-        return label
+        return {label, steps: path.steps}
       }
     }
-    return ''
+    return null
   }
 
   _english() {
@@ -267,11 +277,14 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
       return html`${this._('Not Related')}`
     }
     const other = this._data.data.other_relationship_string
-    if (other) {
-      return html`${relation}
-        <div class="other">${other}</div>`
-    }
-    return html`${relation}`
+    return html`${relation}
+    ${other ? html`<div class="other">${other}</div>` : ''}
+    ${this._route.length > 1
+      ? html`<grampsjs-relationship-diagram
+          .appState="${this.appState}"
+          .steps="${this._route}"
+        ></grampsjs-relationship-diagram>`
+      : ''}`
   }
 }
 
