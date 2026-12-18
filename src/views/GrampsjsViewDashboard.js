@@ -5,7 +5,6 @@ import '@material/web/button/text-button'
 import '@material/web/button/filled-tonal-button.js'
 
 import {GrampsjsView} from './GrampsjsView.js'
-import './GrampsjsViewRecentlyChanged.js'
 import './GrampsjsViewRecentBlogPosts.js'
 import './GrampsjsViewAnniversaries.js'
 import '../components/GrampsjsHomePerson.js'
@@ -76,13 +75,11 @@ export class GrampsjsViewDashboard extends GrampsjsView {
           max-width: 1200px;
         }
 
-        /* two columns: the first column on the start side, the second and
-           third stacked on the end side. The first column spans both rows,
-           and the 1fr row lets the third column follow the second directly */
+        /* two columns: home person and anniversaries on the start side, blog
+           posts and statistics on the end side */
         .columns {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
-          grid-template-rows: auto 1fr;
           column-gap: 24px;
           align-items: start;
         }
@@ -91,52 +88,10 @@ export class GrampsjsViewDashboard extends GrampsjsView {
           overflow-x: hidden;
         }
 
-        .column.first {
-          grid-column: 1;
-          grid-row: 1 / span 2;
-        }
-
-        .column.second {
-          grid-column: 2;
-          grid-row: 1;
-        }
-
-        .column.third {
-          grid-column: 2;
-          grid-row: 2;
-        }
-
-        /* three columns, each at most 560px wide */
-        @container (min-width: 1500px) {
-          .dashboard {
-            max-width: calc(3 * 560px + 2 * 24px);
-          }
-
-          .columns {
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-            grid-template-rows: auto;
-          }
-
-          .column.first,
-          .column.second,
-          .column.third {
-            grid-column: auto;
-            grid-row: auto;
-          }
-        }
-
         /* one column once two would be narrower than 360px each */
         @container (max-width: 743px) {
           .columns {
             grid-template-columns: minmax(0, 1fr);
-            grid-template-rows: auto;
-          }
-
-          .column.first,
-          .column.second,
-          .column.third {
-            grid-column: auto;
-            grid-row: auto;
           }
         }
 
@@ -349,19 +304,6 @@ export class GrampsjsViewDashboard extends GrampsjsView {
                 : ''}
             </div>
             <div class="column second">
-              ${this._treeIsEmpty
-                ? ''
-                : html`
-                    <div>
-                      <grampsjs-view-recently-changed
-                        id="recently-changed"
-                        .appState="${this.appState}"
-                      >
-                      </grampsjs-view-recently-changed>
-                    </div>
-                  `}
-            </div>
-            <div class="column third">
               ${this._treeIsEmpty
                 ? ''
                 : html`
