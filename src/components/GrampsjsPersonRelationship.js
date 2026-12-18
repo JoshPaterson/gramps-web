@@ -121,17 +121,13 @@ export function bloodDistance(data) {
   return origin + other
 }
 
-// The relationships to show, closest first. A relationship through a
-// marriage comes first only if its chain is shorter than the blood
-// relationship.
+// The relationships to show: the blood relationship, preceded by the
+// relationship through a marriage only if its chain is shorter
 export function orderRelationships(blood, distance, marriage) {
-  if (!marriage || marriage.label === blood) {
+  if (!marriage || marriage.label === blood || marriage.links >= distance) {
     return [blood]
   }
-  if (marriage.links < distance) {
-    return [marriage.label, blood]
-  }
-  return [blood, marriage.label]
+  return [marriage.label, blood]
 }
 
 export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
@@ -199,15 +195,9 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
       return
     }
     if (blood === '') {
-      const labels = await this._describeRoutes(data.data)
-      if (labels.length && this.getUrl() === url) {
-        this._data = {
-          data: {
-            ...relation,
-            relationship_string: labels[0],
-            other_relationship_strings: labels.slice(1),
-          },
-        }
+      const label = await this._describeClosest(data.data)
+      if (label && this.getUrl() === url) {
+        this._data = {data: {...relation, relationship_string: label}}
       }
       return
     }
@@ -227,11 +217,10 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
     }
   }
 
-  // Each distinct route between the people, shortest first. A route with no
+  // The relationship along the shortest route that has one. A route with no
   // name as a whole, such as the husband of a cousin of a half-brother, is
   // described part by part (in English only).
-  async _describeRoutes(paths) {
-    const labels = []
+  async _describeClosest(paths) {
     for (const path of directChains(paths)) {
       let label = path.steps?.at(-1)?.relationship_string
       if (!label && this._english()) {
@@ -240,11 +229,11 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
           this._fetchSteps(from, to)
         )
       }
-      if (label && !labels.includes(label)) {
-        labels.push(label)
+      if (label) {
+        return label
       }
     }
-    return labels
+    return ''
   }
 
   _english() {
@@ -277,13 +266,10 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
     if (relation === '') {
       return html`${this._('Not Related')}`
     }
-    const {data} = this._data
-    const others = data.other_relationship_strings ?? [
-      data.other_relationship_string,
-    ]
-    if (others.some(Boolean)) {
+    const other = this._data.data.other_relationship_string
+    if (other) {
       return html`${relation}
-      ${others.filter(Boolean).map(o => html`<div class="other">${o}</div>`)}`
+        <div class="other">${other}</div>`
     }
     return html`${relation}`
   }

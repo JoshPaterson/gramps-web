@@ -111,10 +111,10 @@ describe('orderRelationships', () => {
     ])
   })
 
-  it('keeps the blood relationship first if it is as close', () => {
-    expect(orderRelationships('nephew', 2, marriage)).toEqual([
-      'nephew',
-      'father-in-law',
+  it('shows only the blood relationship if it is as close', () => {
+    expect(orderRelationships('nephew', 2, marriage)).toEqual(['nephew'])
+    expect(orderRelationships('cousin', 4, {label: 'x', links: 6})).toEqual([
+      'cousin',
     ])
   })
 
@@ -240,21 +240,16 @@ describe('GrampsjsPersonRelationship', () => {
     )
   })
 
-  it('shows a farther relationship through a marriage second', async () => {
-    const {el} = createElement({
+  it('hides a farther relationship through a marriage', async () => {
+    const {el, apiGet} = createElement({
       relations: {'A-C': blood('first cousin', 2, 2)},
       paths: {'A-C': Promise.resolve({data: [cousin, cousinInLaw]})},
     })
     element = el
     document.body.append(el)
-    await settled(el)
-    await vi.waitFor(() =>
-      expect(el.shadowRoot.querySelector('.other')).toBeTruthy()
-    )
-    expect(el.shadowRoot.querySelector('.other').textContent).toBe(
-      'cousin-in-law'
-    )
-    expect(el.shadowRoot.textContent.trim()).toMatch(/^first cousin\s/)
+    await vi.waitFor(() => expect(pathCalls(apiGet)).toHaveLength(1))
+    expect(await settled(el)).toBe('first cousin')
+    expect(el.shadowRoot.querySelector('.other')).toBe(null)
   })
 
   it('shows a distant blood relationship alone without a marriage', async () => {
