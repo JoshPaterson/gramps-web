@@ -1,5 +1,10 @@
 import {describe, it, expect} from 'vitest'
-import {layoutRoute, subLabel, routeFor} from '../../src/relationshipDiagram.js'
+import {
+  columnLayout,
+  layoutRoute,
+  subLabel,
+  routeFor,
+} from '../../src/relationshipDiagram.js'
 
 const step = (handle, link, label = '') => ({
   handle,
@@ -88,5 +93,24 @@ describe('routeFor', () => {
     expect(routeFor([inLaw, blood], 'something else', true)).toBe(blood)
     expect(routeFor([inLaw, blood], 'something else', false)).toBe(inLaw)
     expect(routeFor([], 'x', true)).toBe(null)
+  })
+})
+
+describe('columnLayout', () => {
+  it('widens a column to its widest text, within bounds', () => {
+    const nodes = [
+      {col: 0, t: 50},
+      {col: 0, t: 150},
+      {col: 1, t: 10},
+      {col: 2, t: 900},
+    ]
+    const {widths, lefts} = columnLayout(nodes, 3, n => n.t, {
+      pad: 20,
+      min: 100,
+      max: 300,
+      gap: 40,
+    })
+    expect(widths).toEqual([170, 100, 300])
+    expect(lefts).toEqual([0, 210, 350])
   })
 })

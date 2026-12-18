@@ -89,3 +89,23 @@ export function routeFor(paths, label, blood) {
     null
   )
 }
+
+/*
+The width of each column: wide enough for the widest text in it, from
+`textWidth(node)`, plus `pad`, within [min, max]. Returns {widths, lefts},
+`lefts` being each column's left edge with `gap` between columns.
+*/
+export function columnLayout(nodes, cols, textWidth, {pad, min, max, gap}) {
+  const widths = Array(cols).fill(min)
+  for (const node of nodes) {
+    const width = Math.min(max, Math.ceil(textWidth(node) + pad))
+    widths[node.col] = Math.max(widths[node.col], width)
+  }
+  const lefts = []
+  let left = 0
+  for (const width of widths) {
+    lefts.push(left)
+    left += width + gap
+  }
+  return {widths, lefts}
+}

@@ -8,11 +8,14 @@ marriages.
 import {LitElement, html, css, svg} from 'lit'
 import {sharedStyles} from '../SharedStyles.js'
 import {GrampsjsAppStateMixin} from '../mixins/GrampsjsAppStateMixin.js'
-import {layoutRoute, subLabel} from '../relationshipDiagram.js'
+import {columnLayout, layoutRoute, subLabel} from '../relationshipDiagram.js'
 
-const W = 170
+// tag sizes: a column is as wide as its widest name or relationship
+const MIN_W = 120
+const MAX_W = 320
+const PAD = 24
+const GAP = 40
 const H = 46
-const COL = 210
 const ROW = 70
 const LINE = 1.5
 
@@ -52,7 +55,6 @@ export class GrampsjsRelationshipDiagram extends GrampsjsAppStateMixin(
 
         a.person {
           position: absolute;
-          width: ${W}px;
           height: ${H}px;
           box-sizing: border-box;
           border-radius: 8px;
@@ -133,22 +135,69 @@ export class GrampsjsRelationshipDiagram extends GrampsjsAppStateMixin(
     this._people = Object.fromEntries(res.data.map(p => [p.handle, p]))
   }
 
+  _name(node) {
+    const person = this._people[node.handle]
+    return person
+      ? `${person.profile?.name_given || ''} ${
+          person.profile?.name_surname || ''
+        }`.trim() || '...'
+      : '...'
+  }
+
+  firstUpdated() {
+    // text is measured in the page font, which may still be loading
+    document.fonts?.ready.then(() => this.requestUpdate())
+  }
+
+  // the rendered width of a text in the diagram's font
+  _textWidth(text, size, weight) {
+    if (!this._canvas) {
+      this._canvas = document.createElement('canvas').getContext('2d')
+    }
+    const family = getComputedStyle(this).fontFamily || 'sans-serif'
+    this._canvas.font = `${weight} ${size}px ${family}`
+    return this._canvas.measureText(text).width
+  }
+
   render() {
     const {nodes, edges, cols, rows} = layoutRoute(this.steps)
     if (nodes.length < 2) {
       return ''
     }
-    const width = (cols - 1) * COL + W
+    const count = nodes.length
+    const {widths, lefts} = columnLayout(
+      nodes,
+      cols,
+      node => {
+        const index = nodes.indexOf(node)
+        const bold = index === count - 1 ? 600 : 400
+        return Math.max(
+          this._textWidth(this._name(node), 14, bold),
+          this._textWidth(subLabel(node, index, count), 12, 400)
+        )
+      },
+      {pad: PAD, min: MIN_W, max: MAX_W, gap: GAP}
+    )
+    const box = node => ({
+      x: lefts[node.col],
+      y: node.row * ROW,
+      w: widths[node.col],
+    })
+    const width = lefts[cols - 1] + widths[cols - 1]
     const height = (rows - 1) * ROW + H
     return html`
       <div class="diagram" style="width:${width}px;height:${height}px">
         <svg width="${width}" height="${height}">
           ${edges.map(edge =>
-            this._renderEdge(nodes[edge.from], nodes[edge.to], edge.kind)
+            this._renderEdge(
+              box(nodes[edge.from]),
+              box(nodes[edge.to]),
+              edge.kind
+            )
           )}
         </svg>
         ${nodes.map((node, index) =>
-          this._renderPerson(node, index, nodes.length)
+          this._renderPerson(node, index, count, box(node))
         )}
       </div>
     `
@@ -156,14 +205,12 @@ export class GrampsjsRelationshipDiagram extends GrampsjsAppStateMixin(
 
   // eslint-disable-next-line class-methods-use-this
   _renderEdge(a, b, kind) {
-    const x = n => n.col * COL
-    const y = n => n.row * ROW
-    if (a.row === b.row) {
+    if (a.y === b.y) {
       // a sibling or a marriage, side by side
-      const [left, right] = a.col < b.col ? [a, b] : [b, a]
-      const y0 = y(left) + H / 2
-      const x0 = x(left) + W
-      const x1 = x(right)
+      const [left, right] = a.x < b.x ? [a, b] : [b, a]
+      const y0 = left.y + H / 2
+      const x0 = left.x + left.w
+      const x1 = right.x
       if (kind === 'marriage') {
         return svg`<line class="line marriage" x1="${x0}" y1="${
           y0 - 2.5
@@ -174,22 +221,18 @@ export class GrampsjsRelationshipDiagram extends GrampsjsAppStateMixin(
       }
       return svg`<line class="line" x1="${x0}" y1="${y0}" x2="${x1}" y2="${y0}"></line>`
     }
-    const [upper, lower] = a.row < b.row ? [a, b] : [b, a]
-    const xu = x(upper) + W / 2
-    const xl = x(lower) + W / 2
-    const y0 = y(upper) + H
-    const y1 = y(lower)
+    const [upper, lower] = a.y < b.y ? [a, b] : [b, a]
+    const xu = upper.x + upper.w / 2
+    const xl = lower.x + lower.w / 2
+    const y0 = upper.y + H
+    const y1 = lower.y
     const mid = (y0 + y1) / 2
     return svg`<path class="line" d="M ${xu} ${y0} V ${mid} H ${xl} V ${y1}"></path>`
   }
 
-  _renderPerson(node, index, count) {
+  _renderPerson(node, index, count, {x, y, w}) {
     const person = this._people[node.handle]
-    const name = person
-      ? `${person.profile?.name_given || ''} ${
-          person.profile?.name_surname || ''
-        }`.trim() || '...'
-      : '...'
+    const name = this._name(node)
     let cls = ''
     if (index === 0) {
       cls = 'home'
@@ -200,7 +243,7 @@ export class GrampsjsRelationshipDiagram extends GrampsjsAppStateMixin(
     return html`<a
       class="person ${cls}"
       href="${person ? `/person/${person.gramps_id}` : '#'}"
-      style="left:${node.col * COL}px;top:${node.row * ROW}px"
+      style="left:${x}px;top:${y}px;width:${w}px"
       title="${name}${sub ? ` (${sub})` : ''}"
       ><span>${name}</span>${sub ? html`<small>${sub}</small>` : ''}</a
     >`
