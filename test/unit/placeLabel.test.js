@@ -21,6 +21,19 @@ describe('placeWithRegion', () => {
     expect(placeWithRegion('Toronto, Ontario, Canada')).toBe('Toronto, Canada')
   })
 
+  it('names a Caribbean island rather than its European country', () => {
+    expect(placeWithRegion('Grand-Case, Saint-Martin, France')).toBe(
+      'Grand-Case, Saint-Martin'
+    )
+    expect(
+      placeWithRegion('Grand Case Cemetery, Grand-Case, Saint-Martin, France')
+    ).toBe('Grand Case Cemetery, Saint-Martin')
+    expect(placeWithRegion('Saint-Martin, France')).toBe('Saint-Martin, France')
+    expect(placeWithRegion('Les Abymes, Guadeloupe')).toBe(
+      'Les Abymes, Guadeloupe'
+    )
+  })
+
   it('keeps the town of a street address', () => {
     expect(
       placeWithRegion(
