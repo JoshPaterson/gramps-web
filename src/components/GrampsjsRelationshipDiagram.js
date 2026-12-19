@@ -43,8 +43,14 @@ export class GrampsjsRelationshipDiagram extends GrampsjsAppStateMixin(
           overflow: visible;
         }
 
+        /* the lines are drawn opaque and faded as a group, so where two
+           lines overlap they are no darker than one */
+        .lines {
+          opacity: 0.3;
+        }
+
         .line {
-          stroke: var(--grampsjs-body-font-color-30);
+          stroke: rgb(from var(--grampsjs-body-font-color) r g b);
           stroke-width: ${LINE};
           fill: none;
         }
@@ -199,9 +205,11 @@ export class GrampsjsRelationshipDiagram extends GrampsjsAppStateMixin(
     return html`
       <div class="diagram" style="width:${width}px;height:${height}px">
         <svg width="${width}" height="${height}">
-          ${edges.map(edge =>
-            this._renderEdge(box(nodes[edge.from]), box(nodes[edge.to]), edge)
-          )}
+          <g class="lines">
+            ${edges.map(edge =>
+              this._renderEdge(box(nodes[edge.from]), box(nodes[edge.to]), edge)
+            )}
+          </g>
         </svg>
         ${nodes.map(node => this._renderPerson(node, role(node), box(node)))}
       </div>
