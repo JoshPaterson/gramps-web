@@ -108,38 +108,41 @@ export function directChains(paths) {
   })
 }
 
-// The relationship and number of links of the first chain that goes through
-// a marriage and has a relationship, such as {label: 'father-in-law',
-// links: 2}, or null if no chain does
-export function marriageConnection(paths) {
-  for (const path of paths ?? []) {
-    const steps = path.steps ?? []
-    const label = steps.at(-1)?.relationship_string
-    if (label && steps.some(step => step.link === 'spouse')) {
-      return {label, links: steps.length - 1}
-    }
-  }
-  return null
-}
-
-// The number of parent and child links between two blood relatives, or null
-// if they are not blood relatives
-export function bloodDistance(data) {
+// The number of links on the chain between two blood relatives, counted as
+// the chains are served: up to the common ancestor's child, one link across
+// to their sibling, then down. Null if they are not blood relatives.
+export function bloodLinks(data) {
   const origin = data?.distance_common_origin
   const other = data?.distance_common_other
   if (!data?.relationship_string || !(origin >= 0) || !(other >= 0)) {
     return null
   }
-  return origin + other
+  return origin > 0 && other > 0 ? origin + other - 1 : origin + other
 }
 
-// The relationships to show: the blood relationship, preceded by the
-// relationship through a marriage only if its chain is shorter
-export function orderRelationships(blood, distance, marriage) {
-  if (!marriage || marriage.label === blood || marriage.links >= distance) {
-    return [blood]
+// The closest relationship through a marriage on a chain shorter than
+// `links`, as {label, steps}, or null. Chains run shortest first. A chain
+// with no name as a whole, such as the great-grandnephew of a great
+// stepgrandfather, is described part by part if `describe(steps)` is given.
+export async function closestMarriage(paths, links, describe) {
+  for (const path of directChains(paths)) {
+    const steps = path.steps ?? []
+    if (steps.length - 1 >= links) {
+      break
+    }
+    if (steps.some(s => s.link === 'spouse')) {
+      const label = steps.at(-1)?.relationship_string
+      if (label) {
+        return {label, steps}
+      }
+      // eslint-disable-next-line no-await-in-loop
+      const found = describe ? await describe(steps) : null
+      if (found) {
+        return found
+      }
+    }
   }
-  return [marriage.label, blood]
+  return null
 }
 
 export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
@@ -195,9 +198,9 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
       return
     }
     const blood = relation.relationship_string
-    const distance = bloodDistance(relation)
+    const links = bloodLinks(relation)
     const data = await this.appState.apiGet(
-      `/api/relations/${this.person1}/${this.person2}/paths?max=5&locale=${
+      `/api/relations/${this.person1}/${this.person2}/paths?max=10&locale=${
         this.appState.i18n.lang || 'en'
       }`
     )
@@ -214,33 +217,33 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
       }
       return
     }
-    let shown = blood
-    let also = null
     // a chain through a marriage has at least two links, so it cannot be
     // closer than a parent, sibling or grandparent
-    if (distance > 2) {
-      const [first, second] = orderRelationships(
-        blood,
-        distance,
-        marriageConnection(paths)
-      )
-      if (second) {
-        shown = first
-        also = second
-        this._data = {
-          data: {
-            ...relation,
-            relationship_string: first,
-            other_relationship_string: second,
-          },
-        }
-      }
+    const marriage =
+      links > 2
+        ? await closestMarriage(
+            paths,
+            links,
+            this._english()
+              ? steps => describeChain(steps, (f, t) => this._fetchSteps(f, t))
+              : null
+          )
+        : null
+    if (this.getUrl() !== url) {
+      return
     }
     const routes = []
-    for (const label of [shown, also].filter(Boolean)) {
-      // eslint-disable-next-line no-await-in-loop
-      routes.push(await this._routeFor(paths, label, label === blood))
+    if (marriage && marriage.label !== blood) {
+      this._data = {
+        data: {
+          ...relation,
+          relationship_string: marriage.label,
+          other_relationship_string: blood,
+        },
+      }
+      routes.push(marriage.steps)
     }
+    routes.push(await this._routeFor(paths, blood, true))
     if (this.getUrl() === url) {
       this._routes = routes.filter(steps => steps?.length > 1)
     }

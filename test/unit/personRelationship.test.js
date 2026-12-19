@@ -1,9 +1,8 @@
 import {describe, it, expect, afterEach, vi} from 'vitest'
 import {
-  bloodDistance,
+  bloodLinks,
+  closestMarriage,
   connectionLabel,
-  marriageConnection,
-  orderRelationships,
   chainPhrase,
   describeChain,
   farthestLabeled,
@@ -63,66 +62,73 @@ const cousin = {
   ],
 }
 
-describe('marriageConnection', () => {
-  it('returns the first labelled chain through a marriage', () => {
-    expect(marriageConnection([cousin, twoMarriages, fatherInLaw])).toEqual({
-      label: 'father-in-law',
-      links: 2,
-    })
-  })
+// A sixth cousin who is also the great-grandnephew of a great
+// stepgrandfather: the chain through the marriage has no name as a whole
+const stepGreatGrandnephew = {
+  steps: [
+    step('A', null, ''),
+    step('M', 'parent', 'mother'),
+    step('G', 'parent', 'grandmother'),
+    step('GG', 'parent', 'great-grandmother'),
+    step('SG', 'spouse', 'great stepgrandfather'),
+    step('SB', 'sibling', null),
+    step('N1', 'child', null),
+    step('N2', 'child', null),
+    step('C', 'child', null),
+  ],
+}
 
-  it('returns null without a labelled chain through a marriage', () => {
-    expect(marriageConnection([cousin, twoMarriages])).toBe(null)
-    expect(marriageConnection(undefined)).toBe(null)
-  })
-})
-
-describe('bloodDistance', () => {
-  it('adds the generations to the common ancestor', () => {
+describe('bloodLinks', () => {
+  it('counts the links of the chain through the common ancestor', () => {
     expect(
-      bloodDistance({
+      bloodLinks({
         relationship_string: 'first cousin',
         distance_common_origin: 2,
         distance_common_other: 2,
       })
-    ).toBe(4)
+    ).toBe(3)
+    expect(
+      bloodLinks({
+        relationship_string: 'grandfather',
+        distance_common_origin: 2,
+        distance_common_other: 0,
+      })
+    ).toBe(2)
   })
 
   it('returns null without a blood relationship', () => {
     expect(
-      bloodDistance({
+      bloodLinks({
         relationship_string: '',
         distance_common_origin: -1,
         distance_common_other: -1,
       })
     ).toBe(null)
-    expect(bloodDistance({relationship_string: 'brother'})).toBe(null)
-    expect(bloodDistance(undefined)).toBe(null)
+    expect(bloodLinks({relationship_string: 'brother'})).toBe(null)
+    expect(bloodLinks(undefined)).toBe(null)
   })
 })
 
-describe('orderRelationships', () => {
-  const marriage = {label: 'father-in-law', links: 2}
-
-  it('puts a shorter chain through a marriage first', () => {
-    expect(orderRelationships('15th cousin', 31, marriage)).toEqual([
-      'father-in-law',
-      '15th cousin',
-    ])
+describe('closestMarriage', () => {
+  it('returns the first named chain through a marriage', async () => {
+    expect(
+      await closestMarriage([cousin, twoMarriages, fatherInLaw], 30)
+    ).toEqual({label: 'father-in-law', steps: fatherInLaw.steps})
   })
 
-  it('shows only the blood relationship if it is as close', () => {
-    expect(orderRelationships('nephew', 2, marriage)).toEqual(['nephew'])
-    expect(orderRelationships('cousin', 4, {label: 'x', links: 6})).toEqual([
-      'cousin',
-    ])
+  it('ignores chains as long as the blood relationship', async () => {
+    expect(await closestMarriage([fatherInLaw], 2)).toBe(null)
+    expect(await closestMarriage([cousin, cousinInLaw], 3)).toBe(null)
+    expect(await closestMarriage(undefined, 30)).toBe(null)
   })
 
-  it('shows a relationship only once', () => {
-    expect(orderRelationships('father-in-law', 4, marriage)).toEqual([
-      'father-in-law',
-    ])
-    expect(orderRelationships('cousin', 4, null)).toEqual(['cousin'])
+  it('describes a chain with no name as a whole', async () => {
+    const describe = vi.fn(async steps => ({label: 'described', steps}))
+    expect(await closestMarriage([stepGreatGrandnephew], 13)).toBe(null)
+    expect(await closestMarriage([stepGreatGrandnephew], 13, describe)).toEqual(
+      {label: 'described', steps: stepGreatGrandnephew.steps}
+    )
+    expect(describe).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -210,7 +216,7 @@ describe('GrampsjsPersonRelationship', () => {
     document.body.append(el)
     expect(await settled(el)).toBe('sister-in-law')
     expect(pathCalls(apiGet)[0][0]).toBe(
-      '/api/relations/A/C/paths?max=5&locale=en'
+      '/api/relations/A/C/paths?max=10&locale=en'
     )
   })
 
@@ -242,6 +248,37 @@ describe('GrampsjsPersonRelationship', () => {
     )
     expect(el.shadowRoot.querySelector('.other').textContent).toBe(
       'fifteenth cousin'
+    )
+  })
+
+  it('describes a closer chain through a marriage that has no name', async () => {
+    const {el} = createElement({
+      relations: {'A-C': blood('sixth cousin', 7, 7)},
+      paths: {
+        'A-C': Promise.resolve({data: [stepGreatGrandnephew]}),
+        'SG-C': Promise.resolve({
+          data: [
+            {
+              steps: [
+                step('SG', null, ''),
+                step('SB', 'sibling', 'brother'),
+                step('N1', 'child', 'nephew'),
+                step('N2', 'child', 'grandnephew'),
+                step('C', 'child', 'great-grandnephew'),
+              ],
+            },
+          ],
+        }),
+      },
+    })
+    element = el
+    document.body.append(el)
+    await settled(el)
+    await vi.waitFor(() =>
+      expect(el.shadowRoot.querySelector('.other')).toBeTruthy()
+    )
+    expect(el.shadowRoot.textContent.trim()).toMatch(
+      /^great-grandnephew of great stepgrandfather\s+sixth cousin$/
     )
   })
 
