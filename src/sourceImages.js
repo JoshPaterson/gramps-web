@@ -54,6 +54,60 @@ export function filterByContext(citations, sources, contextTag, context) {
   })
 }
 
+// Whether an event as served with extend=all is at a place that may have
+// images: media of its own or citations
+export function hasPlaceImages(data) {
+  const place = data?.extended?.place
+  return Boolean(place?.media_list?.length || place?.citation_list?.length)
+}
+
+// The types of places too large for their images to show where something
+// happened. Buildings, streets, churches, cemeteries and custom types are
+// not among them.
+const BROAD_PLACE_TYPES = new Set([
+  'Country',
+  'State',
+  'Province',
+  'Region',
+  'Department',
+  'County',
+  'District',
+  'Municipality',
+  'City',
+  'Borough',
+  'Parish',
+  'Town',
+  'Village',
+  'Hamlet',
+  'Locality',
+  'Neighborhood',
+])
+
+export function isBroadPlace(place) {
+  return BROAD_PLACE_TYPES.has(place?.place_type)
+}
+
+/*
+The tiles of an event's place: its own media, then the images behind its
+citations. Images in `shown`, the tiles of the event itself, are left out.
+*/
+export function collectPlaceImages(
+  place,
+  citations,
+  sources,
+  mediaByHandle,
+  shown
+) {
+  const seen = new Set((shown || []).map(tile => tile.media.handle))
+  const own = (place?.media_list || [])
+    .filter(ref => mediaByHandle.has(ref.ref))
+    .map(ref => ({media: mediaByHandle.get(ref.ref), mediaRef: ref}))
+  return [
+    ...own,
+    ...collectSourceImages(citations, sources, mediaByHandle),
+  ].filter(tile => !seen.has(tile.media.handle))
+}
+
 /*
 The tiles to show, in citation order: each is {media, mediaRef, citation}.
 `citations` and `sources` are API objects; `mediaByHandle` maps a media
@@ -97,7 +151,7 @@ export function mediaHandlesNeeded(citations, sources) {
 Tiles grouped by image, in first-seen order: {media, rects, citations,
 whole}. `rects` holds the distinct regions, `whole` is true when some
 reference points at the whole image, and `citations` lists the distinct
-citations.
+citations, none for an object's own media.
 */
 export function groupByImage(tiles) {
   const groups = new Map()
@@ -113,7 +167,7 @@ export function groupByImage(tiles) {
     } else {
       group.whole = true
     }
-    if (!group.citations.some(c => c.handle === citation.handle)) {
+    if (citation && !group.citations.some(c => c.handle === citation.handle)) {
       group.citations.push(citation)
     }
   }

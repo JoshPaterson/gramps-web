@@ -39,7 +39,7 @@ import {GrampsjsAppStateMixin} from '../mixins/GrampsjsAppStateMixin.js'
 
 import {fireEvent, endpointToObjectClass} from '../util.js'
 import {getMediaUrl} from '../api.js'
-import {citationHandlesOf} from '../sourceImages.js'
+import {citationHandlesOf, hasPlaceImages} from '../sourceImages.js'
 
 /*
 Define all tabs in the object view, their details, and when to display them
@@ -120,7 +120,8 @@ const _allTabs = {
   contextImages: {
     title: 'Historical context',
     condition: data =>
-      citationHandlesOf(data).length > 0 && !('source_handle' in data),
+      (citationHandlesOf(data).length > 0 && !('source_handle' in data)) ||
+      hasPlaceImages(data),
     conditionEdit: data => false,
   },
   names: {
@@ -879,6 +880,9 @@ export class GrampsjsObject extends GrampsjsAppStateMixin(LitElement) {
         return html`<grampsjs-source-images
           .appState="${this.appState}"
           .citationHandles=${citationHandlesOf(this.data)}
+          .place=${sectionKey === 'contextImages' && hasPlaceImages(this.data)
+            ? this.data.extended.place
+            : null}
           ?context="${sectionKey === 'contextImages'}"
           @source-images-count="${this._handleImageCount}"
         ></grampsjs-source-images>`

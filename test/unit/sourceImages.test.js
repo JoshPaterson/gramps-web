@@ -5,6 +5,9 @@ import {
   mediaHandlesNeeded,
   groupByImage,
   filterByContext,
+  collectPlaceImages,
+  hasPlaceImages,
+  isBroadPlace,
 } from '../../src/sourceImages.js'
 
 describe('citationHandlesOf', () => {
@@ -145,5 +148,44 @@ describe('filterByContext', () => {
   it('treats everything as evidence without a tag', () => {
     expect(filterByContext(citations, sources, '', true)).toEqual([])
     expect(filterByContext(citations, sources, '', false)).toHaveLength(3)
+  })
+})
+
+describe('images of the place of an event', () => {
+  const media = new Map(['m1', 'm2', 'm3'].map(h => [h, {handle: h}]))
+  const sources = [{handle: 's1', media_list: [{ref: 'm2'}, {ref: 'm3'}]}]
+  const citations = [{handle: 'c1', source_handle: 's1', media_list: []}]
+  const place = {media_list: [{ref: 'm1'}, {ref: 'gone'}]}
+
+  it('are its own media, then those behind its citations', () => {
+    const tiles = collectPlaceImages(place, citations, sources, media, [])
+    expect(tiles.map(t => [t.media.handle, t.citation?.handle])).toEqual([
+      ['m1', undefined],
+      ['m2', 'c1'],
+      ['m3', 'c1'],
+    ])
+    expect(groupByImage(tiles)[0].citations).toEqual([])
+  })
+
+  it('leave out images the event shows itself', () => {
+    const shown = [{media: {handle: 'm2'}}]
+    const tiles = collectPlaceImages(place, citations, sources, media, shown)
+    expect(tiles.map(t => t.media.handle)).toEqual(['m1', 'm3'])
+  })
+
+  it('are looked for only on an event at a place with media or citations', () => {
+    const at = p => ({extended: {place: p}})
+    expect(hasPlaceImages(at({citation_list: ['c1'], media_list: []}))).toBe(
+      true
+    )
+    expect(hasPlaceImages(at({citation_list: [], media_list: []}))).toBe(false)
+    expect(hasPlaceImages(at({}))).toBe(false)
+    expect(hasPlaceImages(undefined)).toBe(false)
+  })
+
+  it('stay closed for a town but not for a church or house', () => {
+    expect(isBroadPlace({place_type: 'City'})).toBe(true)
+    expect(isBroadPlace({place_type: 'Church'})).toBe(false)
+    expect(isBroadPlace({place_type: 'Number'})).toBe(false)
   })
 })
