@@ -21,6 +21,7 @@ import {
   prefixSearchQuery,
   primaryObjectTypes,
 } from '../util.js'
+import {searchOnlyPeople, searchPeople, withoutPeople} from '../personSearch.js'
 import './GrampsjsIcon.js'
 import './GrampsjsSearchResultList.js'
 
@@ -30,6 +31,9 @@ function capitalize(string) {
 
 // The number of results in the panel
 const RESULT_COUNT = 8
+
+// The most people listed above the other results in the panel
+const PEOPLE_COUNT = 4
 
 // Shorter queries only run on Enter, as on the search page
 const MIN_QUERY_LENGTH = 2
@@ -431,22 +435,48 @@ export class GrampsjsSearchBox extends GrampsjsAppStateMixin(LitElement) {
     }
     this._searchId += 1
     const searchId = this._searchId
+    const types = this._types.length ? this._types : primaryObjectTypes
+    if (types.length === 1 && types[0] === 'person') {
+      const people = await searchOnlyPeople(this.appState, this._query)
+      if (searchId !== this._searchId) {
+        return
+      }
+      if (people) {
+        this._loading = false
+        this._results = people.slice(0, RESULT_COUNT)
+        this._total = people.length
+        return
+      }
+    }
     const params = new URLSearchParams({
       query: prefixSearchQuery(this._query),
       locale: this.appState.i18n.lang || 'en',
       profile: 'all',
       page: 1,
       pagesize: RESULT_COUNT,
-      type: (this._types.length ? this._types : primaryObjectTypes).join(','),
+      type: types.join(','),
     })
-    const data = await this.appState.apiGet(`/api/search/?${params}`)
+    const [data, people] = await Promise.all([
+      this.appState.apiGet(`/api/search/?${params}`),
+      types.length > 1 && types.includes('person')
+        ? searchPeople(this.appState, this._query)
+        : null,
+    ])
     if (searchId !== this._searchId) {
       return
     }
     this._loading = false
     if ('data' in data) {
-      this._results = data.data
-      this._total = parseInt(data.total_count, 10)
+      // the people whose name matches come first, then the other results
+      const found = people ?? []
+      const shown = found.slice(0, PEOPLE_COUNT)
+      this._results = [...shown, ...withoutPeople(data.data, shown)].slice(
+        0,
+        RESULT_COUNT
+      )
+      // the normal search does not count the people only found loosely
+      this._total =
+        parseInt(data.total_count, 10) + found.filter(({loose}) => loose).length
     } else {
       this._results = []
       this._total = 0

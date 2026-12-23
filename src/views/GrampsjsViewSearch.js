@@ -12,6 +12,8 @@ import {
   prefixSearchQuery,
   primaryObjectTypes,
 } from '../util.js'
+import {searchOnlyPeople, searchPeople, withoutPeople} from '../personSearch.js'
+import '@material/web/button/text-button.js'
 import '@material/web/textfield/outlined-text-field'
 import '@material/web/iconbutton/icon-button.js'
 import {mdiClose, mdiMagnify} from '@mdi/js'
@@ -24,6 +26,9 @@ function capitalize(string) {
 const filtrableObjectTypes = primaryObjectTypes
 
 const PAGE_SIZE = 20
+
+// The number of people listed above the other results
+const PEOPLE_COUNT = 5
 
 // Shorter queries only run on Enter
 const MIN_LIVE_QUERY_LENGTH = 2
@@ -73,6 +78,10 @@ export class GrampsjsViewSearch extends GrampsjsView {
           color: var(--grampsjs-text-secondary-color);
           margin: 24px 0 8px 16px;
         }
+
+        md-text-button.all-people {
+          margin: 4px 0 0 4px;
+        }
       `,
     ]
   }
@@ -82,6 +91,8 @@ export class GrampsjsViewSearch extends GrampsjsView {
       dbInfo: {type: Object},
       _query: {type: String},
       _data: {type: Array},
+      _people: {type: Array},
+      _onlyPeople: {type: Array},
       _totalCount: {type: Number},
       _page: {type: Number},
       _pages: {type: Number},
@@ -94,6 +105,11 @@ export class GrampsjsViewSearch extends GrampsjsView {
     this.dbInfo = {}
     this._query = ''
     this._data = []
+    // people whose name matches loosely, listed above the other results
+    this._people = []
+    // all results of a search for people only, of which `_data` is one page;
+    // null if the server does the paging
+    this._onlyPeople = null
     this._totalCount = -1
     this._page = 1
     this._pages = -1
@@ -142,13 +158,13 @@ export class GrampsjsViewSearch extends GrampsjsView {
           : ''}
       </md-outlined-text-field>
 
-      ${this.renderFilters()}
-      ${this._totalCount === 0
+      ${this.renderFilters()} ${this._renderPeople()}
+      ${this._totalCount === 0 && !this._people.length
         ? html`<p class="result-count">${this._('None')}</p>`
         : ''}
-      ${this._totalCount > 0
+      ${this._data.length > 0
         ? html`<p class="result-count">
-            ${this._('Total')}: ${this._totalCount}
+            ${this._('Total')}: ${this._totalCount + this._loosePeopleCount}
           </p>`
         : ''}
       <grampsjs-search-result-list
@@ -175,6 +191,43 @@ export class GrampsjsViewSearch extends GrampsjsView {
     `
   }
 
+  // The people the normal search misses, so its total leaves them out
+  get _loosePeopleCount() {
+    return this._people.filter(({loose}) => loose).length
+  }
+
+  // The people listed above the other results, on the first page only
+  _renderPeople() {
+    if (!this._people.length || this._page > 1) {
+      return ''
+    }
+    return html`
+      <p class="result-count">${this._('People')}: ${this._people.length}</p>
+      <grampsjs-search-result-list
+        .data="${this._people.slice(0, PEOPLE_COUNT)}"
+        .appState="${this.appState}"
+        showTags
+        large
+        noSep
+        linked
+      ></grampsjs-search-result-list>
+      ${this._people.length > PEOPLE_COUNT
+        ? html`<md-text-button
+            class="all-people"
+            @click="${this._handleShowAllPeople}"
+            >${this._('Show all')} (${this._people.length})</md-text-button
+          >`
+        : ''}
+    `
+  }
+
+  _handleShowAllPeople() {
+    this._objectTypes = Object.fromEntries(
+      filtrableObjectTypes.map(key => [key, key === 'person'])
+    )
+    this._executeSearch()
+  }
+
   renderFilters() {
     return html`
       <div @grampsjs-button-toggle:toggle="${this._handleFilterToggle}">
@@ -197,6 +250,10 @@ export class GrampsjsViewSearch extends GrampsjsView {
   }
 
   _handlePageChanged(event) {
+    if (this._onlyPeople) {
+      this._showPeoplePage(event.detail.page)
+      return
+    }
     this._executeSearch(event.detail.page)
   }
 
@@ -242,6 +299,8 @@ export class GrampsjsViewSearch extends GrampsjsView {
   _clearAll() {
     this._query = ''
     this._data = []
+    this._people = []
+    this._onlyPeople = null
     this._totalCount = -1
     this._lastSearch = ''
     this._searchId += 1
@@ -287,7 +346,17 @@ export class GrampsjsViewSearch extends GrampsjsView {
     this._lastSearch = params
     this._page = page
     this.loading = true
-    this._fetchData(params)
+    this._fetchData(params, page)
+  }
+
+  // Shows a page of the results of a search for people only
+  _showPeoplePage(page) {
+    const start = (page - 1) * PAGE_SIZE
+    this._page = page
+    this._data = this._onlyPeople.slice(start, start + PAGE_SIZE)
+    // searching the same again, or going back to the first page of it,
+    // needs a new request
+    this._lastSearch = ''
   }
 
   _getSelectedObjectTypes() {
@@ -299,15 +368,38 @@ export class GrampsjsViewSearch extends GrampsjsView {
     return Object.keys(this._objectTypes).filter(key => this._objectTypes[key])
   }
 
-  async _fetchData(params) {
+  async _fetchData(params, page) {
     this._searchId += 1
     const searchId = this._searchId
-    const data = await this.appState.apiGet(`/api/search/?${params}`)
+    const types = this._getSelectedObjectTypes()
+    if (types.length === 1 && types[0] === 'person') {
+      const people = await searchOnlyPeople(this.appState, this._query)
+      if (searchId !== this._searchId) return
+      if (people) {
+        this.loading = false
+        this.error = false
+        this._people = []
+        this._onlyPeople = people
+        this._totalCount = people.length
+        this._pages = Math.ceil(people.length / PAGE_SIZE)
+        this._showPeoplePage(page)
+        return
+      }
+    }
+    const [data, people] = await Promise.all([
+      this.appState.apiGet(`/api/search/?${params}`),
+      types.length > 1 && types.includes('person') && page === 1
+        ? searchPeople(this.appState, this._query)
+        : null,
+    ])
     if (searchId !== this._searchId) return
     this.loading = false
     if ('data' in data) {
       this.error = false
-      this._data = data.data
+      this._onlyPeople = null
+      // later pages leave out the people listed on the first one
+      if (page === 1) this._people = people ?? []
+      this._data = withoutPeople(data.data, this._people.slice(0, PEOPLE_COUNT))
       this._totalCount = parseInt(data.total_count, 10)
       this._pages = Math.ceil(this._totalCount / PAGE_SIZE)
     } else if ('error' in data) {

@@ -62,7 +62,8 @@ describe('GrampsjsSearchBox', () => {
     await type(el, 'Gar')
     await vi.advanceTimersByTimeAsync(300)
     await el.updateComplete
-    expect(apiGet).toHaveBeenCalledTimes(1)
+    // the normal search, and the looser one for people
+    expect(apiGet).toHaveBeenCalledTimes(2)
     const url = new URL(apiGet.mock.calls[0][0], 'http://x')
     expect(url.searchParams.get('pagesize')).toBe('8')
     expect(el.shadowRoot.querySelector('.panel')).not.toBeNull()
@@ -96,17 +97,44 @@ describe('GrampsjsSearchBox', () => {
     expect(el.shadowRoot.querySelector('.panel')).toBeNull()
   })
 
+  it('lists people whose name matches first, and counts them', async () => {
+    const edward = {
+      ...person('I7'),
+      handle: 'I7',
+      object: {
+        ...person('I7').object,
+        primary_name: {
+          first_name: 'Richard Edward',
+          surname_list: [{surname: 'Kaiser'}],
+        },
+      },
+    }
+    const note = {object_type: 'note', handle: 'N1', object: {gramps_id: 'N1'}}
+    const el = await mount(
+      vi.fn(async url =>
+        new URL(url, 'http://x').searchParams.get('type') === 'person'
+          ? {data: [edward], total_count: '1'}
+          : {data: [note], total_count: '16'}
+      )
+    )
+    await type(el, 'ed kaiser')
+    await vi.advanceTimersByTimeAsync(300)
+    await el.updateComplete
+    const list = el.shadowRoot.querySelector('grampsjs-search-result-list')
+    expect(list.data.map(r => r.object.gramps_id)).toEqual(['I7', 'N1'])
+    expect(el.shadowRoot.querySelector('a.all').textContent).toContain('17')
+  })
+
   it('drops the results of an older query', async () => {
     let resolveFirst
-    const apiGet = vi
-      .fn()
-      .mockImplementationOnce(
-        () =>
-          new Promise(resolve => {
-            resolveFirst = resolve
-          })
-      )
-      .mockResolvedValueOnce({data: [person('I2')], total_count: '1'})
+    const first = new Promise(resolve => {
+      resolveFirst = resolve
+    })
+    const apiGet = vi.fn(url =>
+      new URL(url, 'http://x').searchParams.get('query') === 'Ga*'
+        ? first
+        : Promise.resolve({data: [person('I2')], total_count: '1'})
+    )
     const el = await mount(apiGet)
     await type(el, 'Ga')
     await vi.advanceTimersByTimeAsync(300)
