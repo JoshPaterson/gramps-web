@@ -10,7 +10,6 @@ import {
   mdiAccountPlus,
   mdiFamilyTree,
   mdiDna,
-  mdiSearchWeb,
   mdiTimelineOutline,
   mdiMap,
 } from '@mdi/js'
@@ -21,7 +20,6 @@ import './GrampsjsImg.js'
 import './GrampsjsEditGender.js'
 import './GrampsjsPersonRelationship.js'
 import {placeWithRegion} from '../placeLabel.js'
-import './GrampsjsFormExternalSearch.js'
 import {fireEvent, objectIconPath, menuSelectionHandler} from '../util.js'
 import {coupleEventHandles, fetchCoupleEvents} from '../coupleEvents.js'
 import {personProfileName} from '../personName.js'
@@ -326,11 +324,6 @@ export class GrampsjsPerson extends GrampsjsObject {
             },
           ]
         : []),
-      {
-        label: 'External Search',
-        path: mdiSearchWeb,
-        handler: this._handleExternalSearchClick,
-      },
     ]
   }
 
@@ -391,40 +384,6 @@ export class GrampsjsPerson extends GrampsjsObject {
       })
     )
     fireEvent(this, 'nav', {path: 'map'})
-  }
-
-  _handleExternalSearchClick() {
-    // Helper to extract year from date string (format: "YYYY-MM-DD" or "YYYY")
-    const extractYear = dateStr => {
-      if (!dateStr) return ''
-      const match = dateStr.match(/^\d{4}/)
-      return match ? match[0] : ''
-    }
-    const data = {
-      name_given: this.data?.profile?.name_given,
-      name_surname: this.data?.profile?.name_surname,
-      name_middle: this.data?.profile?.name_given?.split(' ')[1] || '',
-      place_name:
-        this.data?.profile?.birth?.place_name ||
-        this.data?.profile?.birth?.place ||
-        this.data?.profile?.death?.place_name ||
-        this.data?.profile?.death?.place ||
-        '',
-      birth_year: extractYear(this.data?.profile?.birth?.date),
-      death_year: extractYear(this.data?.profile?.death?.date),
-    }
-    this.dialogContent = html`
-      <div>
-        <grampsjs-form-external-search
-          @object:cancel=${this._handleCancelDialog}
-          .appState="${this.appState}"
-          .data=${data}
-          .dialogTitle=${this._('External Search')}
-          .hideSaveButton=${true}
-        >
-        </grampsjs-form-external-search>
-      </div>
-    `
   }
 
   _handleCancelDialog() {
