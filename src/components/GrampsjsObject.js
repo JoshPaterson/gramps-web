@@ -37,6 +37,7 @@ import './GrampsjsObjectToc.js'
 import './GrampsjsObjectRevisions.js'
 import {GrampsjsAppStateMixin} from '../mixins/GrampsjsAppStateMixin.js'
 
+import {coupleEventHandles} from '../coupleEvents.js'
 import {fireEvent, endpointToObjectClass} from '../util.js'
 import {getMediaUrl} from '../api.js'
 import {citationHandlesOf, hasPlaceImages} from '../sourceImages.js'
@@ -88,7 +89,8 @@ const _allTabs = {
   },
   events: {
     title: 'Events',
-    condition: data => data?.event_ref_list?.length > 0,
+    condition: data =>
+      data?.event_ref_list?.length > 0 || coupleEventHandles(data).length > 0,
     conditionEdit: data => 'event_ref_list' in data,
   },
   placeEvents: {

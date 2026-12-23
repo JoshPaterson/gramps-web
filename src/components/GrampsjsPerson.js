@@ -23,6 +23,7 @@ import './GrampsjsPersonRelationship.js'
 import {placeWithRegion} from '../placeLabel.js'
 import './GrampsjsFormExternalSearch.js'
 import {fireEvent, objectIconPath, menuSelectionHandler} from '../util.js'
+import {coupleEventHandles, fetchCoupleEvents} from '../coupleEvents.js'
 import {personProfileName} from '../personName.js'
 
 export class GrampsjsPerson extends GrampsjsObject {
@@ -111,6 +112,7 @@ export class GrampsjsPerson extends GrampsjsObject {
     return {
       homePersonDetails: {type: Object},
       timelineData: {type: Array},
+      _coupleEvents: {type: Array},
       _showFamilyEvents: {type: Boolean},
       _showRelatedEvents: {type: Boolean},
     }
@@ -124,8 +126,30 @@ export class GrampsjsPerson extends GrampsjsObject {
     this._objectIcon = objectIconPath.person
     this._showReferences = false
     this.timelineData = []
-    this._showFamilyEvents = false
+    this._coupleEvents = []
+    this._coupleEventsRequestId = 0
+    this._showFamilyEvents = true
     this._showRelatedEvents = false
+  }
+
+  willUpdate(changedProperties) {
+    super.willUpdate(changedProperties)
+    if (changedProperties.has('data')) {
+      if (changedProperties.get('data')?.handle !== this.data?.handle) {
+        this._coupleEvents = []
+      }
+      this._loadCoupleEvents()
+    }
+  }
+
+  // Load the marriages and other events the person has as part of a couple
+  async _loadCoupleEvents() {
+    this._coupleEventsRequestId += 1
+    const requestId = this._coupleEventsRequestId
+    const events = await fetchCoupleEvents(this.appState, this.data)
+    if (requestId === this._coupleEventsRequestId) {
+      this._coupleEvents = events
+    }
   }
 
   renderPicture() {
@@ -413,35 +437,42 @@ export class GrampsjsPerson extends GrampsjsObject {
 
   _handleFamilyEventsToggle(e) {
     this._showFamilyEvents = e.target.selected
-    if (this._showFamilyEvents || this._showRelatedEvents) {
-      fireEvent(this, 'person:timeline-needed')
-    }
   }
 
   _handleRelatedEventsToggle(e) {
     this._showRelatedEvents = e.target.selected
-    if (this._showFamilyEvents || this._showRelatedEvents) {
+    if (this._showRelatedEvents) {
       fireEvent(this, 'person:timeline-needed')
     }
   }
 
-  // Build a single combined ordered list from the timeline. Personal events
-  // are always included; family/related are gated by their toggle. The
+  // The person's own events, followed by the ones they have as part of a
+  // couple if family events are on, with index-aligned profiles
+  _getPersonalEvents() {
+    const coupleEvents = this._showFamilyEvents ? this._coupleEvents : []
+    const own = this.data?.extended?.events || []
+    const ownProfiles = this.data?.profile?.events || []
+    return {
+      data: [...own, ...coupleEvents],
+      profile: [
+        ...own.map((_, i) => ownProfiles[i] || {}),
+        ...coupleEvents.map(event => event.profile),
+      ],
+    }
+  }
+
+  // Build a single list of the personal events and those of relatives. The
   // timeline API returns events in chronological order, so we preserve that
   // ordering.
   _getCombinedTimelineEvents() {
-    const personalHandles = new Set(
-      (this.data?.extended?.events || []).map(e => e.handle)
-    )
-    const familyEventHandles = new Set(
-      (this.data?.extended?.families || [])
-        .flatMap(f => f.event_ref_list || [])
-        .map(er => er.ref)
-    )
+    const personal = this._getPersonalEvents()
+    const personalHandles = new Set([
+      ...personal.data.map(event => event.handle),
+      ...coupleEventHandles(this.data),
+    ])
 
-    // The timeline API returns events in chronological order. Use each
-    // event's position in that array as a sort key so we can interleave
-    // personal and family/related events correctly.
+    // Use each event's position in the timeline as a sort key so we can
+    // interleave personal events and those of relatives correctly.
     const timelineOrder = new Map(
       this.timelineData.map((te, i) => [te.handle, i])
     )
@@ -449,34 +480,20 @@ export class GrampsjsPerson extends GrampsjsObject {
       this.timelineData.map(te => [te.handle, te.age || ''])
     )
 
-    const entries = []
-
     // Personal events: always from main data (timeline may omit undated ones).
-    for (const [i, event] of (this.data?.extended?.events || []).entries()) {
+    const entries = personal.data.map((event, i) => ({
       // The timeline drops undated events; they go last, in stored order.
-      const sortKey = timelineOrder.has(event.handle)
-        ? timelineOrder.get(event.handle)
-        : Infinity
-      const baseProfile = (this.data?.profile?.events || [])[i] || {}
-      entries.push({
-        sortKey,
-        data: event,
-        profile: {...baseProfile, age: timelineAge.get(event.handle) || ''},
-      })
-    }
+      sortKey: timelineOrder.get(event.handle) ?? Infinity,
+      data: event,
+      profile: {
+        ...personal.profile[i],
+        age: timelineAge.get(event.handle) || '',
+      },
+    }))
 
-    // Family/related events: only from timeline.
+    // Events of relatives: only from timeline.
     for (const te of this.timelineData) {
       if (personalHandles.has(te.handle)) continue
-      if (familyEventHandles.has(te.handle)) {
-        if (!this._showFamilyEvents) continue
-      } else {
-        if (!this._showRelatedEvents) continue
-      }
-      const isRelated = !familyEventHandles.has(te.handle)
-      const personName = isRelated
-        ? personProfileName(te.person, {unnamed: ''})
-        : ''
       entries.push({
         sortKey: timelineOrder.get(te.handle),
         data: {
@@ -491,15 +508,19 @@ export class GrampsjsPerson extends GrampsjsObject {
           date: te.date || '',
           place: te.place?.name || '',
           place_name: te.place?.name || '',
-          role: isRelated ? te.person?.relationship || '' : '',
+          role: te.person?.relationship || '',
           summary: te.label || te.type || '',
-          context: isRelated ? personName : this._('Family'),
+          context: personProfileName(te.person, {unnamed: ''}),
           age: te.age || '',
         },
       })
     }
 
-    entries.sort((a, b) => a.sortKey - b.sortKey)
+    // Infinity - Infinity is NaN, so compare instead of subtracting
+    entries.sort((a, b) => {
+      if (a.sortKey === b.sortKey) return 0
+      return a.sortKey < b.sortKey ? -1 : 1
+    })
 
     return {
       data: entries.map(e => e.data),
@@ -543,12 +564,10 @@ export class GrampsjsPerson extends GrampsjsObject {
         `
       : ''
 
-    // While neither toggle is active (or timeline not yet loaded), show
-    // the normal personal events list with full edit capability.
-    if (
-      (!this._showFamilyEvents && !this._showRelatedEvents) ||
-      !this.timelineData.length
-    ) {
+    // While relatives are off (or the timeline is not yet loaded), show the
+    // personal and family events only.
+    if (!this._showRelatedEvents || !this.timelineData.length) {
+      const personal = this._getPersonalEvents()
       return html`
         ${chips}
         <grampsjs-events
@@ -559,8 +578,8 @@ export class GrampsjsPerson extends GrampsjsObject {
           hasEdit
           defaultRole="Primary"
           .appState="${this.appState}"
-          .data=${this.data?.extended?.events}
-          .profile=${this.data?.profile?.events}
+          .data=${personal.data}
+          .profile=${personal.profile}
           .eventRef=${this.data?.event_ref_list}
           ownerHandle="${this.data?.handle || ''}"
         ></grampsjs-events>
