@@ -158,21 +158,29 @@ export function layoutRoutes(routes) {
   }
 }
 
+// Whether a route is one between blood relatives: up to a common ancestor,
+// at most one link across to a sibling, then down. Going down to a child and
+// up to their other parent joins a couple, though no link is a marriage.
+export function isBloodRoute(steps) {
+  let up = true
+  return (steps || []).slice(1).every(({link}) => {
+    const allowed =
+      link === LINKS.child ||
+      (up && (link === LINKS.parent || link === LINKS.sibling))
+    up = up && link === LINKS.parent
+    return allowed
+  })
+}
+
 // The route that a relationship label belongs to: the first route whose
-// last step carries the label (with no marriage in it, for a blood
-// relationship), else for a blood relationship the first route with no
-// marriage in it, else for any other the first route; null if none fits
+// last step carries the label (between blood relatives, for a blood
+// relationship), else for a blood relationship the first route between
+// blood relatives, else for any other the first route; null if none fits
 export function routeFor(paths, label, blood) {
-  const list = paths || []
+  const list = (paths || []).filter(p => !blood || isBloodRoute(p.steps))
   return (
-    list.find(
-      p =>
-        label &&
-        p.steps?.at(-1)?.relationship_string === label &&
-        !(blood && p.steps.some(s => s.link === 'spouse'))
-    ) ||
-    (blood ? list.find(p => !p.steps?.some(s => s.link === 'spouse')) : null) ||
-    (blood ? null : list[0]) ||
+    list.find(p => label && p.steps?.at(-1)?.relationship_string === label) ||
+    list[0] ||
     null
   )
 }

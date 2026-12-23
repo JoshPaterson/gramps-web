@@ -4,6 +4,7 @@ import {
   layoutRoute,
   layoutRoutes,
   subLabel,
+  isBloodRoute,
   routeFor,
 } from '../../src/relationshipDiagram.js'
 
@@ -78,6 +79,21 @@ describe('subLabel', () => {
     expect(subLabel(node('father'), true)).toBe('')
     expect(subLabel(node('father'), false)).toBe('father')
     expect(subLabel(node('sister of stepmother'), false)).toBe('')
+  })
+})
+
+describe('isBloodRoute', () => {
+  const route = (...links) => [null, ...links].map(link => ({link}))
+  it('goes up, across once, then down', () => {
+    expect(isBloodRoute(route('parent', 'parent', 'child'))).toBe(true)
+    expect(isBloodRoute(route('parent', 'sibling', 'child'))).toBe(true)
+    expect(isBloodRoute(route('child', 'child'))).toBe(true)
+  })
+  it('does not pass through a couple', () => {
+    expect(isBloodRoute(route('spouse'))).toBe(false)
+    expect(isBloodRoute(route('parent', 'spouse'))).toBe(false)
+    expect(isBloodRoute(route('child', 'parent'))).toBe(false)
+    expect(isBloodRoute(route('sibling', 'parent'))).toBe(false)
   })
 })
 

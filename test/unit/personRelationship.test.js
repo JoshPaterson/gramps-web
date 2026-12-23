@@ -6,6 +6,7 @@ import {
   chainPhrase,
   describeChain,
   farthestLabeled,
+  isCouple,
   directChains,
 } from '../../src/components/GrampsjsPersonRelationship.js'
 
@@ -106,6 +107,21 @@ describe('bloodLinks', () => {
     ).toBe(null)
     expect(bloodLinks({relationship_string: 'brother'})).toBe(null)
     expect(bloodLinks(undefined)).toBe(null)
+  })
+})
+
+describe('isCouple', () => {
+  it('is a named relationship without a common ancestor', () => {
+    const relation = (label, distance) => ({
+      relationship_string: label,
+      distance_common_origin: distance,
+      distance_common_other: distance,
+    })
+    expect(isCouple(relation('husband', -1))).toBe(true)
+    expect(isCouple(relation('', -1))).toBe(false)
+    expect(isCouple(relation('first cousin', 2))).toBe(false)
+    expect(isCouple({relationship_string: 'brother'})).toBe(false)
+    expect(isCouple(undefined)).toBe(false)
   })
 })
 
@@ -294,6 +310,52 @@ describe('GrampsjsPersonRelationship', () => {
         pathCalls(apiGet).some(([url]) => url.includes('blood_only=true'))
       ).toBe(true)
     )
+  })
+
+  it('links a couple by their marriage, not through their child', async () => {
+    const married = {
+      steps: [step('A', null, ''), step('C', 'spouse', 'husband')],
+    }
+    const throughChild = {
+      steps: [
+        step('A', null, ''),
+        step('S', 'child', 'son'),
+        step('C', 'parent', 'husband'),
+      ],
+    }
+    const {el, apiGet} = createElement({
+      relations: {'A-C': blood('husband', -1, -1)},
+      paths: {'A-C': Promise.resolve({data: [married, throughChild]})},
+    })
+    element = el
+    document.body.append(el)
+    await vi.waitFor(() => expect(el._routes).toEqual([married.steps]))
+    expect(await settled(el)).toBe('husband')
+    expect(pathCalls(apiGet)).toHaveLength(1)
+  })
+
+  it('does not take a route through a child for the blood route', async () => {
+    const throughChild = {
+      steps: [
+        step('A', null, ''),
+        step('S', 'child', 'son'),
+        step('H', 'parent', 'husband'),
+        step('C', 'parent', 'father-in-law'),
+      ],
+    }
+    const {el, apiGet} = createElement({
+      relations: {'A-C': blood('fifteenth cousin', 16, 15)},
+      paths: {'A-C': Promise.resolve({data: [fatherInLaw, throughChild]})},
+    })
+    element = el
+    document.body.append(el)
+    await vi.waitFor(() =>
+      expect(
+        pathCalls(apiGet).some(([url]) => url.includes('blood_only=true'))
+      ).toBe(true)
+    )
+    await vi.waitFor(() => expect(el._routes.length).toBeGreaterThan(0))
+    expect(el._routes.flat().map(s => s.handle)).not.toContain('H')
   })
 
   it('hides a farther relationship through a marriage', async () => {

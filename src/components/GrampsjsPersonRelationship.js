@@ -121,6 +121,12 @@ export function bloodLinks(data) {
   return origin > 0 && other > 0 ? origin + other - 1 : origin + other
 }
 
+// Whether the relationship is that of a couple, such as "husband". It is
+// served like a blood relationship but without a common ancestor.
+export function isCouple(data) {
+  return Boolean(data?.relationship_string) && data.distance_common_origin < 0
+}
+
 // The closest relationship through a marriage on a chain shorter than
 // `links`, as {label, steps}, or null. Chains run shortest first. A chain
 // with no name as a whole, such as the great-grandnephew of a great
@@ -223,6 +229,14 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
       }
       return
     }
+    // a couple is linked by their marriage, not through a child of theirs
+    if (isCouple(relation)) {
+      const steps = await this._routeFor(served, blood, false)
+      if (this.getUrl() === url && steps?.length > 1) {
+        this._routes = [steps]
+      }
+      return
+    }
     // a chain through a marriage has at least two links, so it cannot be
     // closer than a parent, sibling or grandparent
     const marriage =
@@ -264,10 +278,10 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
 
   // The steps of the route a label follows. A blood relationship can be
   // farther than the shortest routes loaded, which may all go through a
-  // marriage: then the shortest route without one is loaded.
+  // couple: then the shortest route between blood relatives is loaded.
   async _routeFor(paths, label, isBlood) {
     const found = routeFor(paths, label, isBlood)
-    if (!isBlood || (found && !found.steps?.some(s => s.link === 'spouse'))) {
+    if (!isBlood || found) {
       return found?.steps
     }
     const res = await this.appState.apiGet(
