@@ -1,8 +1,11 @@
 import {describe, it, expect} from 'vitest'
 import {
+  childrenOnRoutes,
   columnLayout,
+  isNonBirthLink,
   layoutRoute,
   layoutRoutes,
+  nonBirthLinks,
   subLabel,
   isBloodRoute,
   routeFor,
@@ -174,5 +177,50 @@ describe('layoutRoutes', () => {
 
   it('lays out one route like layoutRoute', () => {
     expect(layoutRoutes([blood])).toEqual(layoutRoute(blood))
+  })
+})
+
+describe('nonBirthLinks', () => {
+  const route = [
+    step('me', null),
+    step('mom', 'parent'),
+    step('stepgrandpa', 'parent'),
+    step('uncle', 'child'),
+    step('aunt', 'spouse'),
+  ]
+  const family = (father, mother, ...children) => ({
+    father_handle: father,
+    mother_handle: mother,
+    child_ref_list: children.map(([ref, frel, mrel]) => ({ref, frel, mrel})),
+  })
+
+  it('lists the people on the lower end of a parent link', () => {
+    expect(childrenOnRoutes([route])).toEqual(['me', 'mom', 'uncle'])
+    expect(childrenOnRoutes([])).toEqual([])
+  })
+
+  it('finds the step, adoptive and foster links of a layout', () => {
+    const links = nonBirthLinks([
+      family('dad', 'mom', ['me', 'Adopted', 'Birth']),
+      family(
+        'stepgrandpa',
+        'grandma',
+        ['mom', 'Stepchild', 'Birth'],
+        ['uncle', 'Birth', 'Birth']
+      ),
+    ])
+    const layout = layoutRoute(route)
+    expect(
+      layout.edges.map((_, i) => isNonBirthLink(layout, i, links))
+    ).toEqual([false, true, false, false])
+    expect([...links]).toEqual(['dad,me', 'stepgrandpa,mom'])
+  })
+
+  it('leaves unknown links solid, and lets a birth link win', () => {
+    expect(nonBirthLinks([family('a', 'b', ['c', 'Unknown', ''])]).size).toBe(0)
+    const step1 = family('a', 'b', ['c', 'Stepchild', 'Foster'])
+    const birth = family('a', null, ['c', 'Birth', 'Birth'])
+    expect([...nonBirthLinks([step1, birth])]).toEqual(['b,c'])
+    expect([...nonBirthLinks([birth, step1])]).toEqual(['b,c'])
   })
 })

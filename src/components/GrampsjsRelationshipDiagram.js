@@ -1,14 +1,21 @@
 /*
 A small diagram of the route between the home person and another person:
 each person on the route as a tag linking to their page, joined by solid
-lines for parents, children and siblings and dashed double lines for
-marriages.
+lines for parents, children and siblings, dashed lines for step, adoptive and
+foster parents and dashed double lines for marriages.
 */
 
 import {LitElement, html, css, svg} from 'lit'
 import {sharedStyles} from '../SharedStyles.js'
 import {GrampsjsAppStateMixin} from '../mixins/GrampsjsAppStateMixin.js'
-import {columnLayout, layoutRoutes, subLabel} from '../relationshipDiagram.js'
+import {
+  childrenOnRoutes,
+  columnLayout,
+  isNonBirthLink,
+  layoutRoutes,
+  nonBirthLinks,
+  subLabel,
+} from '../relationshipDiagram.js'
 
 // tag sizes: a column is as wide as its widest name or relationship
 const MIN_W = 120
@@ -55,7 +62,8 @@ export class GrampsjsRelationshipDiagram extends GrampsjsAppStateMixin(
           fill: none;
         }
 
-        .line.marriage {
+        .line.marriage,
+        .line.non-birth {
           stroke-dasharray: 4 3;
         }
 
@@ -108,6 +116,7 @@ export class GrampsjsRelationshipDiagram extends GrampsjsAppStateMixin(
     return {
       routes: {type: Array},
       _people: {type: Object, state: true},
+      _nonBirth: {type: Object, state: true},
     }
   }
 
@@ -115,6 +124,7 @@ export class GrampsjsRelationshipDiagram extends GrampsjsAppStateMixin(
     super()
     this.routes = []
     this._people = {}
+    this._nonBirth = new Set()
     this._requested = ''
   }
 
@@ -135,12 +145,35 @@ export class GrampsjsRelationshipDiagram extends GrampsjsAppStateMixin(
     const res = await this.appState.apiGet(
       `/api/people/?handles=${handles.join(
         ','
-      )}&keys=handle,gramps_id,profile&profile=self`
+      )}&keys=handle,gramps_id,parent_family_list,profile&profile=self`
     )
     if (key !== this._requested || !('data' in res)) {
       return
     }
     this._people = Object.fromEntries(res.data.map(p => [p.handle, p]))
+    await this._loadNonBirth(key)
+  }
+
+  // the parent links of the people shown that are not by birth
+  async _loadNonBirth(key) {
+    const families = [
+      ...new Set(
+        childrenOnRoutes(this.routes).flatMap(
+          handle => this._people[handle]?.parent_family_list ?? []
+        )
+      ),
+    ]
+    if (!families.length) {
+      return
+    }
+    const res = await this.appState.apiGet(
+      `/api/families/?handles=${families.join(
+        ','
+      )}&keys=handle,father_handle,mother_handle,child_ref_list`
+    )
+    if (key === this._requested && 'data' in res) {
+      this._nonBirth = nonBirthLinks(res.data)
+    }
   }
 
   _name(node) {
@@ -168,7 +201,8 @@ export class GrampsjsRelationshipDiagram extends GrampsjsAppStateMixin(
   }
 
   render() {
-    const {nodes, edges, cols, rows} = layoutRoutes(this.routes)
+    const layout = layoutRoutes(this.routes)
+    const {nodes, edges, cols, rows} = layout
     if (nodes.length < 2) {
       return ''
     }
@@ -206,8 +240,11 @@ export class GrampsjsRelationshipDiagram extends GrampsjsAppStateMixin(
       <div class="diagram" style="width:${width}px;height:${height}px">
         <svg width="${width}" height="${height}">
           <g class="lines">
-            ${edges.map(edge =>
-              this._renderEdge(box(nodes[edge.from]), box(nodes[edge.to]), edge)
+            ${edges.map((edge, i) =>
+              this._renderEdge(box(nodes[edge.from]), box(nodes[edge.to]), {
+                ...edge,
+                nonBirth: isNonBirthLink(layout, i, this._nonBirth),
+              })
             )}
           </g>
         </svg>
@@ -217,7 +254,7 @@ export class GrampsjsRelationshipDiagram extends GrampsjsAppStateMixin(
   }
 
   // eslint-disable-next-line class-methods-use-this
-  _renderEdge(a, b, {kind, across}) {
+  _renderEdge(a, b, {kind, across, nonBirth}) {
     const cls = kind === 'marriage' ? 'line marriage' : 'line'
     // a marriage is two lines, either side of where one line would run
     const offsets = kind === 'marriage' ? [-2.5, 2.5] : [0]
@@ -253,7 +290,8 @@ export class GrampsjsRelationshipDiagram extends GrampsjsAppStateMixin(
     // turn just above the lower one, so a line spanning several
     // generations runs down its own column
     const mid = y1 - (ROW - H) / 2
-    return svg`<path class="line" d="M ${xu} ${y0} V ${mid} H ${xl} V ${y1}"></path>`
+    const line = nonBirth ? 'line non-birth' : 'line'
+    return svg`<path class="${line}" d="M ${xu} ${y0} V ${mid} H ${xl} V ${y1}"></path>`
   }
 
   _renderPerson(node, cls, {x, y, w}) {

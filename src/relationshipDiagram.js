@@ -158,6 +158,59 @@ export function layoutRoutes(routes) {
   }
 }
 
+// The relationships of a child to a parent that are drawn dashed
+const NON_BIRTH = ['Stepchild', 'Adopted', 'Foster']
+
+const linkKey = (parent, child) => `${parent},${child}`
+
+// The handles of the people on the routes that are linked to a parent
+export function childrenOnRoutes(routes) {
+  const children = new Set()
+  for (const route of routes || []) {
+    route.forEach(({handle, link}, i) => {
+      if (i > 0 && link === LINKS.parent) {
+        children.add(route[i - 1].handle)
+      } else if (i > 0 && link === LINKS.child) {
+        children.add(handle)
+      }
+    })
+  }
+  return [...children]
+}
+
+// The step, adoptive and foster links in the given families, as a set to
+// look up with isNonBirthLink. A child can be in several families with the
+// same parent: a birth link in any of them counts.
+export function nonBirthLinks(families) {
+  const found = new Set()
+  const others = new Set()
+  for (const family of families || []) {
+    for (const {ref, frel, mrel} of family.child_ref_list || []) {
+      for (const [parent, relation] of [
+        [family.father_handle, frel],
+        [family.mother_handle, mrel],
+      ]) {
+        if (parent) {
+          const links = NON_BIRTH.includes(relation) ? found : others
+          links.add(linkKey(parent, ref))
+        }
+      }
+    }
+  }
+  return new Set([...found].filter(key => !others.has(key)))
+}
+
+// Whether an edge of a layout is a link in the set from nonBirthLinks
+export function isNonBirthLink({nodes, edges}, index, links) {
+  const {from, to, across} = edges[index]
+  if (across) {
+    return false
+  }
+  const [a, b] = [nodes[from], nodes[to]]
+  const [parent, child] = a.row < b.row ? [a, b] : [b, a]
+  return links.has(linkKey(parent.handle, child.handle))
+}
+
 // Whether a route is one between blood relatives: up to a common ancestor,
 // at most one link across to a sibling, then down. Going down to a child and
 // up to their other parent joins a couple, though no link is a marriage.
