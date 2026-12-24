@@ -1066,7 +1066,8 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
     this._appliedTreeDefaultView = this._preferredView
     this.grampsId = pageId2 || this.grampsId || this.settings?.homePerson || ''
     this._connectedId =
-      chart === 'relationship' && (!dbInfo || hasConnectionRule(dbInfo))
+      chart === 'relationship' &&
+      (!dbInfo?.gramps_webapi || hasConnectionRule(dbInfo))
         ? pageId3 || ''
         : ''
   }

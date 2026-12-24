@@ -479,7 +479,8 @@ describe('GrampsjsViewTree', () => {
       })
 
       it('keeps the connected person until the backend metadata arrives', () => {
-        const {view, navs, update} = makeConnectedView(null)
+        // the app starts with an empty object
+        const {view, navs, update} = makeConnectedView({})
         expect(view.connectedId).toBe('I2')
         expect(navs).toEqual([])
         view.appState.dbInfo = dbInfo
