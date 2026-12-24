@@ -89,37 +89,46 @@ describe('throughMarriage', () => {
 })
 
 describe('describeStep', () => {
-  it('describes a step-parent from the stepchild', async () => {
+  const upToStepfather = [
+    step('a', null),
+    step('f', 'parent', 'father'),
+    step('g', 'parent', 'grandfather'),
+    step('m', 'parent'),
+    step('s', 'spouse', 'great stepgrandfather'),
+  ]
+
+  it('describes an ancestor of a step-parent from the step-parent', async () => {
     const steps = [
-      step('a', null),
-      step('f', 'parent', 'father'),
-      step('g', 'parent', 'grandfather'),
-      step('m', 'parent'),
-      step('s', 'spouse', 'great stepgrandfather'),
+      ...upToStepfather,
+      step('t', 'parent', 'second great stepgrandfather'),
+      step('u', 'parent', 'third great stepgrandfather'),
     ]
     const fetchSteps = vi.fn(async () => [
-      step('g', null),
-      step('s', 'parent', 'stepfather'),
+      step('s', null),
+      step('t', 'parent', 'father'),
+      step('u', 'parent', 'grandfather'),
     ])
     const {label, steps: named} = await describeStep(steps, fetchSteps)
-    expect(fetchSteps).toHaveBeenCalledWith('g', 's')
-    expect(label).toBe('stepfather of grandfather')
-    expect(named.at(-1).relationship_string).toBe(label)
+    expect(fetchSteps).toHaveBeenCalledWith('s', 'u')
+    expect(label).toBe('grandfather of great stepgrandfather')
+    expect(named.slice(4).map(s => s.relationship_string)).toEqual([
+      'great stepgrandfather',
+      '',
+      label,
+    ])
   })
 
-  it('describes a stepchild from the step-parent', async () => {
+  it('describes a descendant of a stepchild from the stepchild', async () => {
     const steps = [
       step('a', null),
       step('b', 'sibling', 'brother'),
       step('w', 'spouse', 'sister-in-law'),
       step('c', 'child', 'stepnephew'),
+      step('d', 'child', 'grandstepnephew'),
     ]
-    const fetchSteps = async () => [
-      step('b', null),
-      step('c', 'child', 'stepson'),
-    ]
+    const fetchSteps = async () => [step('c', null), step('d', 'child', 'son')]
     expect((await describeStep(steps, fetchSteps)).label).toBe(
-      'stepson of brother'
+      'son of stepnephew'
     )
   })
 
@@ -127,25 +136,14 @@ describe('describeStep', () => {
     const fetchSteps = vi.fn()
     const kept = async (...steps) =>
       (await describeStep([step('a', null), ...steps], fetchSteps)).label
-    expect(
-      await kept(step('m', 'parent'), step('s', 'spouse', 'stepfather'))
-    ).toBe('stepfather')
-    expect(
-      await kept(
-        step('f', 'parent', 'father'),
-        step('m', 'parent'),
-        step('s', 'spouse', 'stepgrandfather')
-      )
-    ).toBe('stepgrandfather')
-    // from the first person's own step-parent
+    expect(await kept(...upToStepfather.slice(1))).toBe('great stepgrandfather')
     expect(
       await kept(
         step('m', 'parent'),
         step('s', 'spouse', 'stepfather'),
-        step('g', 'parent', 'stepgrandfather'),
-        step('h', 'parent', 'great stepgrandfather')
+        step('g', 'parent', 'stepgrandfather')
       )
-    ).toBe('great stepgrandfather')
+    ).toBe('stepgrandfather')
     expect(await kept(step('f', 'parent', 'father'))).toBe('father')
     expect(fetchSteps).not.toHaveBeenCalled()
   })

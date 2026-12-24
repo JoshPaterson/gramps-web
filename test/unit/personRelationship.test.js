@@ -366,7 +366,7 @@ describe('GrampsjsPersonRelationship', () => {
     expect(el._routes.flat().map(s => s.handle)).not.toContain('H')
   })
 
-  it('describes a far step-parent from the stepchild', async () => {
+  it('describes an ancestor of a step-parent from the step-parent', async () => {
     const direct = {
       steps: [
         step('A', null, ''),
@@ -376,12 +376,8 @@ describe('GrampsjsPersonRelationship', () => {
         step('C', 'parent', 'second great stepgrandfather'),
       ],
     }
-    const fromG = {
-      steps: [
-        step('G', null, ''),
-        step('S', 'parent', 'stepfather'),
-        step('C', 'parent', 'stepgrandfather'),
-      ],
+    const fromS = {
+      steps: [step('S', null, ''), step('C', 'parent', 'father')],
     }
     const {el} = createElement({
       relations: {
@@ -390,7 +386,7 @@ describe('GrampsjsPersonRelationship', () => {
       },
       paths: {
         'A-C': Promise.resolve({data: [direct]}),
-        'G-C': Promise.resolve({data: [fromG]}),
+        'S-C': Promise.resolve({data: [fromS]}),
       },
       people: [{handle: 'G', parent_family_list: ['FAM']}],
       families: [
@@ -405,7 +401,7 @@ describe('GrampsjsPersonRelationship', () => {
     element = el
     document.body.append(el)
     await vi.waitFor(() => expect(el._routes).toHaveLength(1))
-    expect(await settled(el)).toBe('stepgrandfather of grandfather')
+    expect(await settled(el)).toBe('father of great stepgrandfather')
     expect(
       el._routes[0].map(s => [s.handle, s.link, s.relationship_string])
     ).toEqual([
@@ -413,8 +409,8 @@ describe('GrampsjsPersonRelationship', () => {
       ['F', 'parent', 'father'],
       ['G', 'parent', 'grandfather'],
       ['M', 'parent', 'great grandmother'],
-      ['S', 'spouse', ''],
-      ['C', 'parent', 'stepgrandfather of grandfather'],
+      ['S', 'spouse', 'great stepgrandfather'],
+      ['C', 'parent', 'father of great stepgrandfather'],
     ])
   })
 

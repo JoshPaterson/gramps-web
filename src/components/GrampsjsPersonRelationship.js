@@ -402,7 +402,7 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
   }
 
   // The relationship of the last person on a chain and the steps to show,
-  // described from the stepchild if it is a step relationship (in English
+  // described from the step-parent if it is a step relationship (in English
   // only)
   async _describeStep(steps) {
     return this._english()

@@ -1,10 +1,10 @@
 /*
 Step-parents on a chain of family links. The server links a stepchild to a
 step-parent directly, like a birth parent, and names the relationship by the
-generations alone, such as "third great stepgrandfather". Here the chain
-goes through the birth parent and their marriage to the step-parent, and the
-relationship is described from the stepchild: "stepfather of second great
-grandfather".
+generations alone, so an ancestor of a step-parent is a "tenth great
+stepgrandfather". Here the chain goes through the birth parent and their
+marriage to the step-parent, and the relationship is described from the
+step-parent: "sixth great grandfather of third great stepgrandfather".
 */
 
 import {
@@ -103,18 +103,26 @@ export async function throughMarriage(chains, fetchObjects) {
   })
 }
 
-// The index of the person on a chain whose step relative the rest of the
-// chain leads to: the stepchild, when it goes up to a parent and across to
-// the parent's partner, or the step-parent, when it goes across to a partner
-// and down to the partner's child. 0 if there is none.
-function stepFrom(steps) {
+// The names that already say enough: a step-parent's parent or child and a
+// stepchild's child
+const SHORT = [
+  'parent,spouse,parent',
+  'parent,spouse,child',
+  'spouse,child,child',
+]
+
+// The index of the step relative a chain goes through: the step-parent, when
+// it goes up to a parent and across to the parent's partner, or the
+// stepchild, when it goes across to a partner and down to the partner's
+// child. 0 if there is none.
+function stepRelative(steps) {
   for (let i = 1; i < steps.length; i += 1) {
     if (steps[i].link === LINKS.spouse) {
       if (steps[i - 1].link === LINKS.parent) {
-        return i - 2
+        return i
       }
       if (steps[i + 1]?.link === LINKS.child) {
-        return i - 1
+        return i + 1
       }
     }
   }
@@ -123,39 +131,37 @@ function stepFrom(steps) {
 
 /*
 The relationship of the last person on a chain, as {label, steps}. A step
-relationship is described from the person it starts at, using the chain
-`fetchSteps(fromHandle, toHandle)` returns from there. A stepgrandparent or
-stepgrandchild keeps that name. The names by generation are dropped from the
-steps past that person, as they are not used in the description.
+relationship past a step-parent or stepchild is described from them, using
+the chain `fetchSteps(fromHandle, toHandle)` returns from there. The names by
+generation are dropped from the steps past them, as they are not used in the
+description.
 */
 export async function describeStep(steps, fetchSteps) {
-  const label = steps.at(-1).relationship_string
-  const from = isStep(label) ? stepFrom(steps) : 0
-  const links = steps
-    .slice(1)
-    .map(s => s.link)
-    .join()
+  const last = steps.length - 1
+  const label = steps[last].relationship_string
+  const via = isStep(label) ? stepRelative(steps) : 0
+  const links = steps.slice(1).map(s => s.link)
   if (
-    from === 0 ||
-    links === 'parent,parent,spouse' ||
-    links === 'child,spouse,child' ||
-    !steps[from].relationship_string
+    via === 0 ||
+    via === last ||
+    SHORT.includes(links.join()) ||
+    !isStep(steps[via].relationship_string)
   ) {
     return {label, steps}
   }
-  const rest = await fetchSteps(steps[from].handle, steps.at(-1).handle)
-  const restLabel = rest?.at(-1)?.relationship_string
-  if (!isStep(restLabel)) {
+  const rest = await fetchSteps(steps[via].handle, steps[last].handle)
+  if (!rest?.at(-1)?.relationship_string) {
     return {label, steps}
   }
-  const whole = `${restLabel} of ${steps[from].relationship_string}`
+  const {label: restLabel} = await describeStep(rest, fetchSteps)
+  const whole = `${restLabel} of ${steps[via].relationship_string}`
   return {
     label: whole,
     steps: steps.map((step, i) => {
-      if (i === steps.length - 1) {
+      if (i === last) {
         return {...step, relationship_string: whole}
       }
-      return i > from && isStep(step.relationship_string)
+      return i > via && isStep(step.relationship_string)
         ? {...step, relationship_string: ''}
         : step
     }),
