@@ -16,6 +16,10 @@ export function supportsRelationPaths(dbInfo) {
   return apiVersionAtLeast(dbInfo, 3, 26)
 }
 
+// Whether the backend has the fast filter rule for the people between two
+// people, ConnectionPathBetween, which Gramps Web API 3.27 adds
+export const hasConnectionRule = dbInfo => apiVersionAtLeast(dbInfo, 3, 27)
+
 // The generations searched for a common ancestor. From Gramps Web API 3.27
 // on, the search reads only the ancestors it needs, so it stays fast up to
 // 99 generations.
@@ -172,6 +176,9 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
       person1: {type: String},
       person2: {type: String},
       _routes: {type: Array, state: true},
+      // The app path the relationship links to, such as a chart of how the
+      // two are related, or '' for no link
+      href: {type: String},
     }
   }
 
@@ -181,6 +188,7 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
     this.person2 = ''
     // the steps of the routes the shown relationships follow
     this._routes = []
+    this.href = ''
   }
 
   getUrl() {
@@ -451,8 +459,11 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
       return html`${this._('Not Related')}`
     }
     const other = this._data.data.other_relationship_string
-    return html`${relation}
-    ${other ? html`<div class="other">${other}</div>` : ''}
+    const content = html`${relation}
+    ${other ? html`<div class="other">${other}</div>` : ''}`
+    return html`${this.href
+      ? html`<a href="/${this.href}">${content}</a>`
+      : content}
     ${this._routes.length
       ? html`<grampsjs-relationship-diagram
           .appState="${this.appState}"
