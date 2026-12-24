@@ -161,7 +161,7 @@ export function layoutRoutes(routes) {
 // The relationships of a child to a parent that are drawn dashed
 const NON_BIRTH = ['Stepchild', 'Adopted', 'Foster']
 
-const linkKey = (parent, child) => `${parent},${child}`
+export const linkKey = (parent, child) => `${parent},${child}`
 
 // The handles of the people on the routes that are linked to a parent
 export function childrenOnRoutes(routes) {
@@ -181,7 +181,7 @@ export function childrenOnRoutes(routes) {
 // The step, adoptive and foster links in the given families, as a set to
 // look up with isNonBirthLink. A child can be in several families with the
 // same parent: a birth link in any of them counts.
-export function nonBirthLinks(families) {
+export function nonBirthLinks(families, relations = NON_BIRTH) {
   const found = new Set()
   const others = new Set()
   for (const family of families || []) {
@@ -191,7 +191,7 @@ export function nonBirthLinks(families) {
         [family.mother_handle, mrel],
       ]) {
         if (parent) {
-          const links = NON_BIRTH.includes(relation) ? found : others
+          const links = relations.includes(relation) ? found : others
           links.add(linkKey(parent, ref))
         }
       }

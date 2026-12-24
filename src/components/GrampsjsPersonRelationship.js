@@ -7,6 +7,7 @@ import {GrampsjsConnectedComponent} from './GrampsjsConnectedComponent.js'
 import {apiVersionAtLeast} from '../util.js'
 import {routeFor} from '../relationshipDiagram.js'
 import {markHalf} from '../halfRelationship.js'
+import {describeStep, throughMarriage} from '../stepRelationship.js'
 import './GrampsjsRelationshipDiagram.js'
 
 // The chains of family links between two people are available from Gramps
@@ -70,8 +71,10 @@ export async function describeChain(steps, fetchSteps) {
     if (index === 0) {
       return null
     }
-    labels.push(current[index].relationship_string)
-    const taken = current.slice(part === 0 ? 0 : 1, index + 1)
+    // eslint-disable-next-line no-await-in-loop
+    const named = await describeStep(current.slice(0, index + 1), fetchSteps)
+    labels.push(named.label)
+    const taken = named.steps.slice(part === 0 ? 0 : 1)
     route.push(
       ...(part === 0
         ? taken
@@ -217,7 +220,7 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
     }
     // the relationships as served, and with "half" where it applies
     const served = data?.data ?? []
-    const paths = await this._markHalfPaths(served)
+    const paths = await this._completePaths(served)
     if (this.getUrl() !== url) {
       return
     }
@@ -225,7 +228,7 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
       const found = await this._describeClosest(paths)
       if (found && this.getUrl() === url) {
         this._data = {data: {...relation, relationship_string: found.label}}
-        this._routes = [found.steps]
+        await this._showRoutes([found.steps], url)
       }
       return
     }
@@ -253,27 +256,65 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
     // that one is half there is no full relationship of the same name
     let bloodSteps = await this._routeFor(served, blood, true)
     const bloodServed = bloodSteps?.at(-1)?.relationship_string
-    bloodSteps = await this._markHalf(bloodSteps)
+    bloodSteps = await this._completeSteps(bloodSteps)
+    const marriageDiffers = marriage && marriage.label !== blood
+    if (bloodServed === blood) {
+      const named = await this._describeStep(bloodSteps)
+      blood = named.label
+      bloodSteps = named.steps
+    }
+    const shown = marriageDiffers ? await this._describeRoute(marriage) : null
     if (this.getUrl() !== url) {
       return
     }
-    if (bloodServed === blood) {
-      blood = bloodSteps.at(-1).relationship_string
-      this._data = {data: {...relation, relationship_string: blood}}
-    }
+    this._data = {data: {...relation, relationship_string: blood}}
     const routes = []
-    if (marriage && marriage.label !== blood) {
+    if (shown && shown.label !== blood) {
       this._data = {
         data: {
           ...relation,
-          relationship_string: marriage.label,
+          relationship_string: shown.label,
           other_relationship_string: blood,
         },
       }
-      routes.push(marriage.steps)
+      routes.push(shown.steps)
     }
     routes.push(bloodSteps)
-    this._routes = routes.filter(steps => steps?.length > 1)
+    await this._showRoutes(
+      routes.filter(steps => steps?.length > 1),
+      url
+    )
+  }
+
+  // Shows the routes, with the relationships of the birth parents that were
+  // added on the way to a step-parent
+  async _showRoutes(routes, url) {
+    const named = await Promise.all(
+      routes.map(steps =>
+        Promise.all(
+          steps.map(async (step, i) => {
+            const known = i === 1 || steps[i - 1]?.relationship_string
+            if (!step.unnamed || !known) {
+              return step
+            }
+            const res = await this.appState.apiGet(
+              `/api/relations/${steps[0].handle}/${
+                step.handle
+              }?depth=${relationDepth(this.appState?.dbInfo)}&locale=${
+                this.appState.i18n.lang || 'en'
+              }`
+            )
+            return {
+              ...step,
+              relationship_string: res?.data?.relationship_string || '',
+            }
+          })
+        )
+      )
+    )
+    if (this.getUrl() === url) {
+      this._routes = named
+    }
   }
 
   // The steps of the route a label follows. A blood relationship can be
@@ -291,7 +332,19 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
         this.appState.i18n.lang || 'en'
       }`
     )
-    return res?.data?.[0]?.steps
+    if (res?.data?.[0]) {
+      return res.data[0].steps
+    }
+    // a step relationship farther than the routes loaded
+    if (!/step/.test(label)) {
+      return undefined
+    }
+    const far = await this.appState.apiGet(
+      `/api/relations/${this.person1}/${
+        this.person2
+      }/paths?max=20&depth=15&locale=${this.appState.i18n.lang || 'en'}`
+    )
+    return routeFor(far?.data, label, true)?.steps
   }
 
   // The relationship along the shortest route that has one. A route with no
@@ -301,7 +354,7 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
     for (const path of directChains(paths)) {
       const label = path.steps?.at(-1)?.relationship_string
       if (label) {
-        return {label, steps: path.steps}
+        return this._describeRoute({label, steps: path.steps})
       }
       if (this._english()) {
         // eslint-disable-next-line no-await-in-loop
@@ -332,9 +385,36 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
     return paths.map((path, i) => ({...path, steps: chains[i]}))
   }
 
+  // The paths as described and drawn: with "half" added, and with step-parents
+  // reached through their marriage to the birth parent
+  async _completePaths(paths) {
+    const marked = await this._markHalfPaths(paths)
+    const chains = await throughMarriage(
+      marked.map(path => path.steps ?? []),
+      (...args) => this._fetchObjects(...args)
+    )
+    return marked.map((path, i) => ({...path, steps: chains[i]}))
+  }
+
   // the same for the steps of one path
-  async _markHalf(steps) {
-    return steps ? (await this._markHalfPaths([{steps}]))[0].steps : steps
+  async _completeSteps(steps) {
+    return steps ? (await this._completePaths([{steps}]))[0].steps : steps
+  }
+
+  // The relationship of the last person on a chain and the steps to show,
+  // described from the stepchild if it is a step relationship (in English
+  // only)
+  async _describeStep(steps) {
+    return this._english()
+      ? describeStep(steps, (from, to) => this._fetchSteps(from, to))
+      : {label: steps.at(-1).relationship_string, steps}
+  }
+
+  // the same for a {label, steps} that may be described part by part already
+  async _describeRoute({label, steps}) {
+    return steps.at(-1).relationship_string === label
+      ? this._describeStep(steps)
+      : {label, steps}
   }
 
   async _fetchObjects(endpoint, handles, keys) {
@@ -351,7 +431,7 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
         this.appState.i18n.lang || 'en'
       }`
     )
-    return this._markHalf(res?.data?.[0]?.steps ?? [])
+    return this._completeSteps(res?.data?.[0]?.steps ?? [])
   }
 
   // eslint-disable-next-line class-methods-use-this

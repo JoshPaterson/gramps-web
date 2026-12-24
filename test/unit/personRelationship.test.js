@@ -168,10 +168,18 @@ function deferred() {
   return {promise, resolve: settle}
 }
 
-function createElement({version = '3.26.0', relations = {}, paths = {}}) {
+function createElement({
+  version = '3.26.0',
+  relations = {},
+  paths = {},
+  people = [],
+  families = [],
+}) {
   const apiGet = vi.fn(url => {
     if (!url.startsWith('/api/relations/')) {
-      return Promise.resolve({data: []})
+      return Promise.resolve({
+        data: url.startsWith('/api/families/') ? families : people,
+      })
     }
     const [, person1, person2, rest] = url.match(
       /^\/api\/relations\/([^/]+)\/([^/?]+)(\/paths)?/
@@ -356,6 +364,58 @@ describe('GrampsjsPersonRelationship', () => {
     )
     await vi.waitFor(() => expect(el._routes.length).toBeGreaterThan(0))
     expect(el._routes.flat().map(s => s.handle)).not.toContain('H')
+  })
+
+  it('describes a far step-parent from the stepchild', async () => {
+    const direct = {
+      steps: [
+        step('A', null, ''),
+        step('F', 'parent', 'father'),
+        step('G', 'parent', 'grandfather'),
+        step('S', 'parent', 'great stepgrandfather'),
+        step('C', 'parent', 'second great stepgrandfather'),
+      ],
+    }
+    const fromG = {
+      steps: [
+        step('G', null, ''),
+        step('S', 'parent', 'stepfather'),
+        step('C', 'parent', 'stepgrandfather'),
+      ],
+    }
+    const {el} = createElement({
+      relations: {
+        'A-C': blood('second great stepgrandfather', 4, 0),
+        'A-M': blood('great grandmother', 3, 0),
+      },
+      paths: {
+        'A-C': Promise.resolve({data: [direct]}),
+        'G-C': Promise.resolve({data: [fromG]}),
+      },
+      people: [{handle: 'G', parent_family_list: ['FAM']}],
+      families: [
+        {
+          handle: 'FAM',
+          father_handle: 'S',
+          mother_handle: 'M',
+          child_ref_list: [{ref: 'G', frel: 'Stepchild', mrel: 'Birth'}],
+        },
+      ],
+    })
+    element = el
+    document.body.append(el)
+    await vi.waitFor(() => expect(el._routes).toHaveLength(1))
+    expect(await settled(el)).toBe('stepgrandfather of grandfather')
+    expect(
+      el._routes[0].map(s => [s.handle, s.link, s.relationship_string])
+    ).toEqual([
+      ['A', null, ''],
+      ['F', 'parent', 'father'],
+      ['G', 'parent', 'grandfather'],
+      ['M', 'parent', 'great grandmother'],
+      ['S', 'spouse', ''],
+      ['C', 'parent', 'stepgrandfather of grandfather'],
+    ])
   })
 
   it('hides a farther relationship through a marriage', async () => {
