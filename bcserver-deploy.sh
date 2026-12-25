@@ -1,7 +1,7 @@
 #!/bin/sh
 # Deploy the bcserver branch: push it to GitHub, then have bcserver fetch it
-# from GitHub, build the grampsweb-custom image and recreate the grampsweb
-# container (/opt/bcserver-scripts/grampsweb-frontend-deploy.sh). The server
+# from GitHub, build the grampsweb-custom image and recreate the grampsweb and
+# grampsweb_celery containers (/opt/bcserver-scripts/grampsweb-frontend-deploy.sh). The server
 # builds only what is on GitHub, so the live frontend's source is always public.
 # Setup and upgrades: docs/gramps-web.md in bcserver-config.
 set -eu
