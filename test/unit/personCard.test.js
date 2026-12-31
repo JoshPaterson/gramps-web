@@ -98,6 +98,16 @@ describe('appendPersonCard', () => {
     expect(texts(cards.notFetched)).toEqual([])
   })
 
+  it('shortens approximate dates and ranges', () => {
+    const svg = create('svg')
+    const node = svg.append('g').datum({
+      birth: {date: 'calculated about 1900'},
+      death: {date: 'between 1980 and 1981'},
+    })
+    appendPersonCard(node, {profile: d => d})
+    expect(texts(node.node())).toEqual(['* c. 1900', '\u2020 1980\u20131981'])
+  })
+
   it('shows the given name first when configured', () => {
     const cards = renderCards({
       nameDisplayFormat: chartNameDisplayFormat.givenThenSurname,

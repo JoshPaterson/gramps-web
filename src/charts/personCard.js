@@ -5,7 +5,7 @@ import {
   colorAddPersonButtons,
 } from './addPersonButton.js'
 import {chartPalette} from './palette.js'
-import {isHoverDevice} from './util.js'
+import {isHoverDevice, shortDate} from './util.js'
 import {SYMBOL_SETS, SYMBOL_SET_DEFAULT} from '../symbols.js'
 
 // Pattern ids must be unique in the document, and the same person can be
@@ -89,12 +89,12 @@ export function appendPersonCard(
     },
     {
       show: p => p?.birth?.date,
-      text: p => `${birthSymbol} ${p.birth.date}`,
+      text: p => `${birthSymbol} ${shortDate(p.birth.date)}`,
       weight: 350,
     },
     {
       show: p => p?.death?.date,
-      text: p => `${deathSymbol} ${p.death.date}`,
+      text: p => `${deathSymbol} ${shortDate(p.death.date)}`,
       weight: 350,
     },
   ]

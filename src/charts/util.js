@@ -14,6 +14,32 @@ export function formatChartName(profile, nameDisplayFormat) {
     surnameFirst: nameDisplayFormat !== chartNameDisplayFormat.givenThenSurname,
   })
 }
+
+// Shortens a displayed English date for a chart. "about", "calculated" and
+// "estimated" all become "c.", and "between A and B" becomes a dashed range.
+// Dates in other languages are returned as they are.
+export function shortDate(date) {
+  if (!date || !/\d/.test(date)) {
+    return date
+  }
+  const [, quality, rest] = date.match(/^(calculated |estimated )?(.*)$/)
+  const between = rest.match(/^between (.+) and (.+)$/)
+  if (between) {
+    const [, start, stop] = between
+    const isYears = /^\d+$/.test(start) && /^\d+\b/.test(stop)
+    const dash = isYears ? '\u2013' : ' \u2013 '
+    return `${quality ? 'c. ' : ''}${start}${dash}${stop}`
+  }
+  if (rest.startsWith('about ')) {
+    return `c. ${rest.slice('about '.length)}`
+  }
+  if (!quality) {
+    return date
+  }
+  const [, bound = '', value] = rest.match(/^(before |after |from |to )?(.*)$/)
+  return `${bound}c. ${value}`
+}
+
 export const getImageUrl = (person, size, square = true) => {
   if (!person.media_list || person.media_list.length === 0) {
     return ''
