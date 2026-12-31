@@ -6,6 +6,10 @@ below. Every edit must fit exactly, so an upstream release that changed one of
 these places fails the build instead of showing the records. At last it writes
 STATIC_FOLDER/owner-only.txt, by which the sync knows that the server hides
 them.
+
+Also makes the search for the route between two blood relatives go back 30
+generations instead of 15, for the relationship diagram and chart. That is part
+of this script because the image build runs only this one.
 """
 
 import shutil
@@ -20,8 +24,65 @@ MARKER = "owner-only tag: owner only"
 INTERNAL = "tree=tree, view_private=True, readonly=True, user_id=user_id\n"
 INTERNAL_NEW = INTERNAL.replace("\n", ", internal=True\n")
 
+BLOOD_DISTANCE = '''def _blood_distance(
+    graph: FamilyLinkGraph, start: PersonHandle, end: PersonHandle, max_depth: int
+) -> int | None:
+    """
+    Return the number of parent and child links between two people through
+    their nearest common ancestor by birth, or None if they have none within
+    ``max_depth`` links.
+    """
+    up = [
+        graph.distances(person, max_depth, {LinkType.PARENT}, True)
+        for person in (start, end)
+    ]
+    distance = min((up[0][p] + up[1][p] for p in up[0].keys() & up[1]), default=None)
+    return None if distance is None or distance > max_depth else distance
+
+
+'''
+
+LIMIT_DEPTH = """    if max_depth > NEAR_DEPTH:
+        # Searching this far is slow unless the length is known, so only blood
+        # relatives are searched for beyond NEAR_DEPTH, and no further than
+        # their nearest common ancestor.
+        distance = _blood_distance(graph, start, end, max_depth) if blood_only else None
+        max_depth = min(max_depth, max(NEAR_DEPTH, distance or 0))
+"""
+
+CHART_FALLBACK = """        if not shortest and not blood_only:
+            blood_only = True
+            shortest = find_connections(
+                graph,
+                person1.handle,
+                person2.handle,
+                max_depth=MAX_DEPTH,
+                max_results=1,
+                blood_only=True,
+            )
+"""
+
 # file: [(text, replacement)], each text exactly once in the file
 EDITS = {
+    # routes of up to 30 links between blood relatives; others stay at 15
+    "future_gramps/relationship_path.py": [
+        (
+            "\nMAX_DEPTH = 15\n",
+            "\nMAX_DEPTH = 30\n# The most links followed when the length of the path is not known.\nNEAR_DEPTH = 15\n",
+        ),
+        ("def find_connections(\n", BLOOD_DISTANCE + "def find_connections(\n"),
+        (
+            "    if blood_only:\n        links -= {LinkType.SPOUSE}\n",
+            "    if blood_only:\n        links -= {LinkType.SPOUSE}\n" + LIMIT_DEPTH,
+        ),
+    ],
+    # without a route within 10 links, the chart shows a longer one by blood
+    "api/resources/filters.py": [
+        (
+            "        if not shortest:\n            return\n        paths = find_connections(\n",
+            CHART_FALLBACK + "        if not shortest:\n            return\n        paths = find_connections(\n",
+        ),
+    ],
     "api/access/policy.py": [
         ("    view_private: bool\n\n", "    view_private: bool\n    # handles hidden whatever their privacy, see owner_only.py\n    hidden: frozenset = frozenset()\n\n"),
         ("        return self.view_private\n", "        return self.view_private and not self.hidden\n"),

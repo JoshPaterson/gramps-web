@@ -128,6 +128,16 @@ export function bloodLinks(data) {
   return origin > 0 && other > 0 ? origin + other - 1 : origin + other
 }
 
+// The most links searched for a route between blood relatives, as set in the
+// backend by server/owner_only/install.py
+const MAX_BLOOD_LINKS = 30
+
+// The links to search for the route between blood relatives `links` apart. A
+// backend without the longer limit only accepts up to 15.
+export function bloodSearchDepth(links) {
+  return Math.min(MAX_BLOOD_LINKS, Math.max(15, links ?? 0))
+}
+
 // Whether the relationship is that of a couple, such as "husband". It is
 // served like a blood relationship but without a common ancestor.
 export function isCouple(data) {
@@ -262,7 +272,7 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
         : null
     // the first route with the blood relationship is the shortest, so if
     // that one is half there is no full relationship of the same name
-    let bloodSteps = await this._routeFor(served, blood, true)
+    let bloodSteps = await this._routeFor(served, blood, true, links)
     const bloodServed = bloodSteps?.at(-1)?.relationship_string
     bloodSteps = await this._completeSteps(bloodSteps)
     const marriageDiffers = marriage && marriage.label !== blood
@@ -328,7 +338,7 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
   // The steps of the route a label follows. A blood relationship can be
   // farther than the shortest routes loaded, which may all go through a
   // couple: then the shortest route between blood relatives is loaded.
-  async _routeFor(paths, label, isBlood) {
+  async _routeFor(paths, label, isBlood, links = null) {
     const found = routeFor(paths, label, isBlood)
     if (!isBlood || found) {
       return found?.steps
@@ -336,7 +346,7 @@ export class GrampsjsPersonRelationship extends GrampsjsConnectedComponent {
     const res = await this.appState.apiGet(
       `/api/relations/${this.person1}/${
         this.person2
-      }/paths?max=1&blood_only=true&depth=15&locale=${
+      }/paths?max=1&blood_only=true&depth=${bloodSearchDepth(links)}&locale=${
         this.appState.i18n.lang || 'en'
       }`
     )
