@@ -31,15 +31,16 @@ BLOOD_DISTANCE = '''def _blood_distance(
 ) -> int | None:
     """
     Return the number of parent and child links between two people through
-    their nearest common ancestor by birth, or None if they have none within
-    ``max_depth`` links.
+    their nearest common ancestor by birth, or None if no route between them
+    is within ``max_depth`` links. A route can go straight from one of two
+    siblings to the other, one link less than through their parent.
     """
     up = [
         graph.distances(person, max_depth, {LinkType.PARENT}, True)
         for person in (start, end)
     ]
     distance = min((up[0][p] + up[1][p] for p in up[0].keys() & up[1]), default=None)
-    return None if distance is None or distance > max_depth else distance
+    return None if distance is None or distance > max_depth + 1 else distance
 
 
 '''
