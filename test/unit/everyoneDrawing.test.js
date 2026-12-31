@@ -136,6 +136,84 @@ describe('drawing of everyone', () => {
     expect(onSelect).toHaveBeenCalledOnce()
   })
 
+  it('makes the widest line as wide in a small tree as in a large one', () => {
+    // the center's grandparent has this many other children
+    const widest = others => {
+      const people = 3 + others
+      const strokes = []
+      const context = new Proxy(
+        {},
+        {
+          get: (target, key) => {
+            if (key in target) return target[key]
+            if (key === 'measureText') return () => ({width: 9})
+            return () => {
+              if (key === 'stroke') strokes.push(target.lineWidth)
+            }
+          },
+          set: (target, key, value) => {
+            target[key] = value
+            return true
+          },
+        }
+      )
+      let frame
+      vi.stubGlobal('requestAnimationFrame', callback => {
+        frame = callback
+        return 1
+      })
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+        context
+      )
+      const chart = createEveryoneDrawing({
+        canvas: document.createElement('canvas'),
+        data: {
+          ...data,
+          center: 'I0',
+          people: [
+            person('I0', 'Cat', 0, -1),
+            person('I1', 'Ann', 1, people),
+            person('I2', 'Bob', 2, people + 1),
+            ...Array.from({length: others}, (_, i) =>
+              person(`I${i + 3}`, 'Dan', 1, people + 1)
+            ),
+          ],
+          families: [
+            [0, 0],
+            [0, 1],
+          ],
+          links: [
+            [1, people, 0, 0],
+            [people, 0, 1, 0],
+            [2, people + 1, 0, 0],
+            [people + 1, 1, 1, 0],
+            ...Array.from({length: others}, (_, i) => [
+              people + 1,
+              i + 3,
+              1,
+              0,
+            ]),
+          ],
+          layout: {
+            xy: Array.from({length: people + 2}, (_, i) => [
+              (i % 10) * 100,
+              i < people - 1 ? (i % 7) * 100 : 900,
+            ]),
+            up: [],
+          },
+        },
+        onHover() {},
+        onSelect() {},
+      })
+      chart.resize(1200, 800)
+      frame()
+      vi.restoreAllMocks()
+      return Math.max(...strokes)
+    }
+    expect(widest(200)).toBeGreaterThan(3)
+    expect(widest(200)).toBeCloseTo(widest(3000), 5)
+  })
+
   it('shows no line once nobody is selected', () => {
     const chart = drawing()
     chart.setHome('I3')

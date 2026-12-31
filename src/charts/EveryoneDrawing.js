@@ -493,20 +493,30 @@ export function createEveryoneDrawing({
     dots(D, c, w / 2, 1)
     g.lineCap = 'butt'
   }
-  // every line is a limb, wider when more people lie beyond it
+  // every line is a limb, wider when more people lie beyond it. The widest has the same width in every tree, and each doubling of the people adds the same share, up to twice as fast as in the tree that the widths were chosen for
   // the layout keeps dots clear of limbs this wide; zooming in makes them grow slower than the tree, zooming out shrinks both together
-  const KREF = 0.0864
+  const people = e => (e[2] && HOME.has(e[0]) ? 6 : count[far(e)])
+  const doublings = s => Math.round(Math.log2(Math.max(1, s)) * 2) / 2
+  const WIDEST = 13
+  const RATE =
+    0.32 *
+    Math.min(
+      2,
+      WIDEST / tree.reduce((m, e) => Math.max(m, doublings(people(e))), 1)
+    )
+  // the zoom at which the widths start to grow slower: about the same view of the tree, whatever its size. In steps, so that it stays the same while a tree grows a little
+  const SIZE = Math.max((B[1] - B[0]) / 1.6, B[3] - B[2]) || 1
+  const KREF = 0.0864 * 2 ** (Math.round(Math.log2(8230 / SIZE) * 4) / 4)
   const limbW = s =>
     0.45 *
-    2 ** ((Math.round(Math.log2(Math.max(1, s)) * 2) / 2) * 0.32) *
+    2 ** (doublings(s) * RATE) *
     (k < KREF ? k / KREF : Math.min(2.2, (k / KREF) ** 0.35))
   function limbs(okE) {
     const m = new Map()
     for (const e of tree) {
       if (!okE(e)) continue
       const i = far(e)
-      const c = e[2] && HOME.has(e[0]) ? 6 : count[i]
-      const q = Math.round(Math.log2(Math.max(1, c)) * 2)
+      const q = doublings(people(e)) * 2
       const v = grp[i]
       const a = heavy(e) ? 1 : 0
       const h0 =
@@ -931,10 +941,7 @@ export function createEveryoneDrawing({
       const r = Math.hypot(a + u * t - x, b + v * t - y)
       if (r > 20) continue
       const h = heavy(e)
-      const w = Math.max(
-        h ? 1.3 : 0.6,
-        limbW(e[2] && HOME.has(e[0]) ? 6 : count[far(e)])
-      )
+      const w = Math.max(h ? 1.3 : 0.6, limbW(people(e)))
       const q = Math.max(0, r - w / 2 - 1)
       const z = w + (h ? 100 : 0)
       if (q < ld || (q === ld && (z > lw || (z === lw && r < lr)))) {
