@@ -26,64 +26,75 @@ MODULES = ["owner_only.py", "everyone.py"]
 INTERNAL = "tree=tree, view_private=True, readonly=True, user_id=user_id\n"
 INTERNAL_NEW = INTERNAL.replace("\n", ", internal=True\n")
 
-BLOOD_DISTANCE = '''def _blood_distance(
-    graph: FamilyLinkGraph, start: PersonHandle, end: PersonHandle, max_depth: int
-) -> int | None:
+SHORTEST = '''def _shortest_connection(
+    graph: FamilyLinkGraph,
+    start: PersonHandle,
+    end: PersonHandle,
+    links: frozenset[LinkType],
+    blood_only: bool,
+) -> list[Path]:
     """
-    Return the number of parent and child links between two people through
-    their nearest common ancestor by birth, or None if no route between them
-    is within ``max_depth`` links. A route can go straight from one of two
-    siblings to the other, one link less than through their parent.
+    Return the shortest path between two people whatever its length, in a list,
+    or an empty list if there is none.
+
+    Each person is visited once, or for blood relatives once going up and once
+    going down, so the search never reads more than the tree.
     """
-    up = [
-        graph.distances(person, max_depth, {LinkType.PARENT}, True)
-        for person in (start, end)
-    ]
-    distance = min((up[0][p] + up[1][p] for p in up[0].keys() & up[1]), default=None)
-    return None if distance is None or distance > max_depth + 1 else distance
+    layer: list[_PathNode] = [(start, None, None, 0)]
+    seen = {(start, False)}
+    while layer:
+        graph.read(node[0] for node in layer)
+        next_layer: list[_PathNode] = []
+        for node in layer:
+            down = blood_only and _going_down(node)
+            for other, link in graph.neighbors(node[0], links, blood_only):
+                if down and link != LinkType.CHILD:
+                    continue
+                new_node: _PathNode = (other, link, node, node[3] + 1)
+                if other == end:
+                    return [_to_path(new_node)]
+                key = (other, blood_only and _going_down(new_node))
+                if key not in seen:
+                    seen.add(key)
+                    next_layer.append(new_node)
+        layer = next_layer
+    return []
 
 
 '''
 
-LIMIT_DEPTH = """    if max_depth > NEAR_DEPTH:
-        # Searching this far is slow unless the length is known, so only blood
-        # relatives are searched for beyond NEAR_DEPTH, and no further than
-        # their nearest common ancestor.
-        distance = _blood_distance(graph, start, end, max_depth) if blood_only else None
-        max_depth = min(max_depth, max(NEAR_DEPTH, distance or 0))
-"""
-
-CHART_FALLBACK = """        if not shortest and not blood_only:
-            blood_only = True
-            shortest = find_connections(
-                graph,
-                person1.handle,
-                person2.handle,
-                max_depth=MAX_DEPTH,
-                max_results=1,
-                blood_only=True,
-            )
-"""
-
 # file: [(text, replacement)], each text exactly once in the file
 EDITS = {
-    # routes of up to 30 links between blood relatives; others stay at 15
+    # the shortest route of any length when there is none within the limit
     "future_gramps/relationship_path.py": [
+        ("def find_connections(\n", SHORTEST + "def find_connections(\n"),
+        ("    blood_only: bool = False,\n) -> list[Path]:\n", "    blood_only: bool = False,\n    or_longer: bool = False,\n) -> list[Path]:\n"),
         (
-            "\nMAX_DEPTH = 15\n",
-            "\nMAX_DEPTH = 30\n# The most links followed when the length of the path is not known.\nNEAR_DEPTH = 15\n",
+            "                       two people share ancestry along the path.\n",
+            "                       two people share ancestry along the path.\n    :param or_longer: If no path is within ``max_depth``, find the shortest\n                      one, however long it is.\n",
         ),
-        ("def find_connections(\n", BLOOD_DISTANCE + "def find_connections(\n"),
         (
-            "    if blood_only:\n        links -= {LinkType.SPOUSE}\n",
-            "    if blood_only:\n        links -= {LinkType.SPOUSE}\n" + LIMIT_DEPTH,
+            "    if to_end.within(start, max_depth) is None:\n        return []\n",
+            "    if to_end.within(start, max_depth) is None:\n        return longer()\n",
         ),
+        (
+            "    # The distance to the end, so that people who cannot reach it within\n",
+            "\n    def longer() -> list[Path]:\n        if not or_longer:\n            return []\n        return _shortest_connection(graph, start, end, links, blood_only)\n\n    # The distance to the end, so that people who cannot reach it within\n",
+        ),
+        ("        layer = next_layer\n    return results\n", "        layer = next_layer\n    return results or longer()\n"),
     ],
-    # without a route within 10 links, the chart shows a longer one by blood
+    "api/resources/relations.py": [
+        (
+            "    blood_only = fields.Boolean(\n",
+            '    or_longer = fields.Boolean(\n        load_default=False,\n        metadata={\n            "description": "Return the shortest path of any length if none is within the depth (default false)."\n        },\n    )\n    blood_only = fields.Boolean(\n',
+        ),
+        ('            blood_only=args["blood_only"],\n', '            blood_only=args["blood_only"],\n            or_longer=args["or_longer"],\n'),
+    ],
+    # the chart, too
     "api/resources/filters.py": [
         (
-            "        if not shortest:\n            return\n        paths = find_connections(\n",
-            CHART_FALLBACK + "        if not shortest:\n            return\n        paths = find_connections(\n",
+            "            max_results=1,\n            blood_only=blood_only,\n        )\n        if not shortest:\n            return\n        paths = find_connections(\n",
+            "            max_results=1,\n            blood_only=blood_only,\n            or_longer=True,\n        )\n        if not shortest:\n            return\n        near = len(shortest[0]) - 1 <= (MAX_DEPTH if blood_only else DEFAULT_MAX_DEPTH)\n        paths = shortest if not near else find_connections(\n",
         ),
     ],
     # the drawing of everyone, see everyone.py

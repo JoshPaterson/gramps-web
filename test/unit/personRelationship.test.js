@@ -1,7 +1,6 @@
 import {describe, it, expect, afterEach, vi} from 'vitest'
 import {
   bloodLinks,
-  bloodSearchDepth,
   closestMarriage,
   connectionLabel,
   chainPhrase,
@@ -241,7 +240,7 @@ describe('GrampsjsPersonRelationship', () => {
     document.body.append(el)
     expect(await settled(el)).toBe('sister-in-law')
     expect(pathCalls(apiGet)[0][0]).toBe(
-      '/api/relations/A/C/paths?max=10&locale=en'
+      '/api/relations/A/C/paths?max=10&or_longer=true&locale=en'
     )
   })
 
@@ -332,7 +331,7 @@ describe('GrampsjsPersonRelationship', () => {
     })
     const other = apiGet.getMockImplementation()
     apiGet.mockImplementation(url =>
-      url.includes('blood_only=true&depth=22')
+      url.includes('blood_only=true&depth=15&or_longer=true')
         ? Promise.resolve({data: [{steps}]})
         : other(url)
     )
@@ -340,10 +339,6 @@ describe('GrampsjsPersonRelationship', () => {
     document.body.append(el)
     await vi.waitFor(() => expect(el._routes).toHaveLength(1))
     expect(el._routes[0]).toHaveLength(23)
-  })
-
-  it('searches between 15 and 30 links for a blood route', () => {
-    expect([null, 3, 22, 40].map(bloodSearchDepth)).toEqual([15, 15, 22, 30])
   })
 
   it('links a couple by their marriage, not through their child', async () => {
