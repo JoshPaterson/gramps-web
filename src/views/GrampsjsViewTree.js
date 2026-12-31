@@ -16,6 +16,7 @@ import '@material/web/select/select-option.js'
 import {
   mdiArrowLeft,
   mdiChartGantt,
+  mdiGraph,
   mdiChevronRight,
   mdiCog,
   mdiFamilyTree,
@@ -134,6 +135,16 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
             --grampsjs-body-font-color-10
           );
           --grampsjs-icon-button-disabled-opacity: 1;
+        }
+
+        .wide-only {
+          display: contents;
+        }
+
+        @media (max-width: 600px) {
+          .wide-only {
+            display: none;
+          }
         }
 
         /* Selected, in the neutral colours of the person page's chips */
@@ -552,6 +563,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
       },
       {value: 'fan', label: this._('Fan Chart'), icon: chartFanIconPath},
       {value: 'lifespan', label: this._('Lifespans'), icon: mdiChartGantt},
+      {value: 'everyone', label: this._('Everyone'), icon: mdiGraph},
     ]
     return html`
       <grampsjs-pill-toggle
@@ -761,7 +773,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
   // The component of the chart
   _chartComponent() {
     return this.renderRoot?.querySelector(
-      '#chart grampsjs-tree-chart, #chart grampsjs-relationship-chart, #chart grampsjs-fan-chart, #chart grampsjs-lifespan-chart'
+      '#chart grampsjs-tree-chart, #chart grampsjs-relationship-chart, #chart grampsjs-fan-chart, #chart grampsjs-lifespan-chart, #chart grampsjs-everyone-chart'
     )
   }
 

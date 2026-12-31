@@ -14,6 +14,7 @@ import {
 
 import {connectionRule} from '../components/GrampsjsConnectionChart.js'
 import {hasConnectionRule} from '../components/GrampsjsPersonRelationship.js'
+import '../components/GrampsjsEveryoneChart.js'
 import '../components/GrampsjsFanChart.js'
 import '../components/GrampsjsFormSelectObject.js'
 import '../components/GrampsjsIcon.js'
@@ -306,6 +307,20 @@ function renderConnectionControls(view) {
   `
 }
 
+// The zoom buttons of the chart of everyone, and a chip that colors it by age
+// instead of by branch
+function renderEveryoneControls(view) {
+  return html`
+    <span class="wide-only">${renderLifespanZoomControls(view)}</span>
+    <md-filter-chip
+      id="chip-age"
+      label="${view._('Color by age')}"
+      ?selected=${Boolean(view.chartState.age)}
+      @click=${e => view.setChartState({age: e.target.selected})}
+    ></md-filter-chip>
+  `
+}
+
 export const chartDefinitions = {
   ancestor: {
     settings: [
@@ -516,6 +531,28 @@ export const chartDefinitions = {
       </grampsjs-lifespan-chart>
     `,
     renderControls: renderLifespanZoomControls,
+  },
+
+  // Everyone in the tree, one dot per person. The backend serves a drawing
+  // that was computed beforehand, so only the selected person is fetched.
+  everyone: {
+    settings: [nameDisplayFormatSetting('everyoneChartNameDisplayFormat')],
+    editable: false,
+    zoomable: true,
+    exportable: false,
+    request: grampsId => ({
+      rules: {rules: [{name: 'HasIdOf', values: [grampsId]}]},
+      extend: '',
+    }),
+    render: ({grampsId, appState, state}) => html`
+      <grampsjs-everyone-chart
+        grampsId=${grampsId}
+        ?age=${Boolean(state.age)}
+        .appState="${appState}"
+      >
+      </grampsjs-everyone-chart>
+    `,
+    renderControls: renderEveryoneControls,
   },
 }
 

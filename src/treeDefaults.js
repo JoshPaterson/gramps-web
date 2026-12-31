@@ -5,6 +5,7 @@ export const TREE_VIEWS = [
   'relationship',
   'fan',
   'lifespan',
+  'everyone',
 ]
 
 export const DEFAULT_TREE_VIEW = 'ancestor'

@@ -8,8 +8,9 @@ STATIC_FOLDER/owner-only.txt, by which the sync knows that the server hides
 them.
 
 Also makes the search for the route between two blood relatives go back 30
-generations instead of 15, for the relationship diagram and chart. That is part
-of this script because the image build runs only this one.
+generations instead of 15, for the relationship diagram and chart, and serves
+the drawing of everyone in the tree. Those are part of this script because the
+image build runs only this one.
 """
 
 import shutil
@@ -20,6 +21,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 MARKER = "owner-only tag: owner only"
+MODULES = ["owner_only.py", "everyone.py"]
 
 INTERNAL = "tree=tree, view_private=True, readonly=True, user_id=user_id\n"
 INTERNAL_NEW = INTERNAL.replace("\n", ", internal=True\n")
@@ -81,6 +83,13 @@ EDITS = {
         (
             "        if not shortest:\n            return\n        paths = find_connections(\n",
             CHART_FALLBACK + "        if not shortest:\n            return\n        paths = find_connections(\n",
+        ),
+    ],
+    # the drawing of everyone, see everyone.py
+    "api/__init__.py": [
+        (
+            "\n# Verify\nregister_endpt(\n",
+            "\n# Drawing of everyone\nfrom ..everyone import EveryoneResource\n\nregister_endpt(EveryoneResource, \"/everyone/\", \"everyone\")\n\n# Verify\nregister_endpt(\n",
         ),
     ],
     "api/access/policy.py": [
@@ -275,13 +284,14 @@ def install(package):
         results[name] = text
     for name, text in results.items():
         (package / name).write_text(text, encoding="utf-8")
-    shutil.copy(HERE / "owner_only.py", package / "owner_only.py")
+    for name in MODULES:
+        shutil.copy(HERE / name, package / name)
 
 
 if __name__ == "__main__":
     folder = Path(find_spec("gramps_webapi").submodule_search_locations[0])
     install(folder)
-    for name in [*EDITS, "owner_only.py"]:
+    for name in [*EDITS, *MODULES]:
         compile((folder / name).read_bytes(), name, "exec")
     subprocess.run([sys.executable, "-c", "import gramps_webapi.app"], check=True, cwd="/")
     Path(sys.argv[1], "owner-only.txt").write_text(MARKER + "\n", encoding="utf-8")

@@ -363,6 +363,8 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
         return 'Fan Chart'
       case 'lifespan':
         return 'Lifespans'
+      case 'everyone':
+        return 'Everyone'
       default:
         return 'Ancestor Tree'
     }
