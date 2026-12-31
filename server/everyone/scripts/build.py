@@ -1,4 +1,4 @@
-import json,statistics as st
+import json,sqlite3,statistics as st
 S=json.load(open('settings.json'))
 L=json.load(open('rows.json'));D=json.load(open('d.json'));P=D['P'];F=D['F'];n=L['n'];g=L['gen'];A=set(L['anc'])
 pos=L['pos'];R=L['rows'];N=len(g)
@@ -36,7 +36,7 @@ for q in groups:
   for m,u in enumerate(q):
     if u<n: Y[u]=[xr*.33+m*12,(YS[u]-1750)*9*YP['V']]
 # parents' brothers and sisters, with their families, belong to their parents' branch; families of people who married in keep their own
-_B=list(L['br']);_id=[p[0] for p in P]+[f[0] for f in F];_KIN={k[0] for k in S['kin']};_MOM=_id[json.load(open('center.json'))['mother']]
+_B=list(L['br']);_id=[p[0] for p in P]+[f[0] for f in F];_KIN={k[0] for k in S.get('kin',[])};_MOM=_id[json.load(open('center.json'))['mother']]
 for i in range(N):
   if _B[i]!=4: continue
   c=[i]
@@ -45,15 +45,25 @@ for i in range(N):
   if _KIN&set(ids): continue
   L['br'][i]=2 if _MOM in ids else 0  # the center, brothers and sisters belong to the father's branch
 # children of a man who married in take his color, as the center and siblings take their father's
-_fa=[_id.index(x) for x in S['children_take_color_of']]
+_fa=[_id.index(x) for x in S.get('children_take_color_of',[]) if x in _id]
 _ff={l[1] for l in L['links'] if l[0] in _fa and l[1]>=n}|{l[0] for l in L['links'] if l[1] in _fa and l[0]>=n and L['up'][l[1]]==l[0]}
+_took=set()
 for i in range(n):
-  if L['up'][i] in _ff and i not in _fa and _id[i] not in S['keep_own_color'] and any((l[0]==L['up'][i] and l[1]==i) for l in L['links']): L['br'][i]=4;print('father color',_id[i],P[i][1])
+  if L['up'][i] in _ff and i not in _fa and _id[i] not in S.get('keep_own_color',[]) and any((l[0]==L['up'][i] and l[1]==i) for l in L['links']): L['br'][i]=4;print('father color',_id[i],P[i][1]);_took.add(i)
+# and so do their partners and descendants
+for i in range(N):
+  c=i
+  while c>=0 and c not in _took: c=L['up'][c]
+  if c>=0 and i!=c: L['br'][i]=4;print('with them',_id[i])
 # likely range of an estimated birth year, or the year when the tree records it as approximate
 _RG=json.load(open('ranges_show.json'))
+# before a year of death: about, before or after, as recorded
+_c=sqlite3.connect('file:snap.sqlite?mode=ro',uri=True);_DY={}
+for o,d in _c.execute('select OwnerID,Date from EventTable where EventType=2 and OwnerType=0'):
+  if d and len(d)>12 and d[0]=='D': _DY.setdefault(('I%04d'%o,int(d[3:7])),{'B':'before ','A':'after '}.get(d[1],'')+('c. ' if d[12]=='A' else ''))
 rows=[]
 for i in range(N):
-  if i<n: rows.append([P[i][0],nm(P[i]),P[i][4],P[i][5],g[i],L['br'][i] if g[i] is not None else 5,1 if i in A or i==L['J'] else 0,L['up'][i]]+[round(YS[i]),_RG.get(P[i][0],''),P[i][2] or ''])
+  if i<n: rows.append([P[i][0],nm(P[i]),P[i][4],P[i][5],g[i],L['br'][i] if g[i] is not None else 5,1 if i in A or i==L['J'] else 0,L['up'][i]]+[round(YS[i]),_RG.get(P[i][0],''),P[i][2] or '',_DY.get((P[i][0],P[i][5]),'')])
   else: rows.append([L['br'][i] if g[i] is not None else 5,L['up'][i]])
 for name,r in(('people',rows[:n]),('families',rows[n:]),('links',[[l[0],l[1],l[2],0 if g[l[0]] is None or L['up'][l[0]]==l[1] or L['up'][l[1]]==l[0] else 1] for l in L['links']])):
   open(f'site/{name}.json','w').write('[\n'+',\n'.join(json.dumps(x,ensure_ascii=False,separators=(',',':')) for x in r)+'\n]')

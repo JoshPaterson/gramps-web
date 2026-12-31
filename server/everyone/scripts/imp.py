@@ -1,7 +1,7 @@
 # people and families from the shared copy of the tree, in the same order as before with new ones after
-import sqlite3,json,sys
+import sqlite3,json,os,sys
 from collections import Counter
-c=sqlite3.connect('file:snap.sqlite?mode=ro',uri=True);O=json.load(open('prev/d.json'));olP={p[0]:p for p in O['P']}
+c=sqlite3.connect('file:snap.sqlite?mode=ro',uri=True);O=json.load(open('prev/d.json')) if os.path.exists('prev/d.json') else {'P':[],'F':[]};olP={p[0]:p for p in O['P']}
 nm={o:(g or '',s or '',b or None,d or None) for o,s,g,b,d in c.execute('select OwnerID,Surname,Given,BirthYear,DeathYear from NameTable where IsPrimary=1')}
 pid=lambda i:'I%04d'%i
 fid=lambda i:'F%04d'%i
@@ -30,5 +30,6 @@ s=[p[0] for p in oP if p[0] in P];q=set(s);s+=[p for p in P if p not in q];fo=[f
 at={p:i for i,p in enumerate(s)};m=lambda x:None if x is None else at[x]
 D={'asof':'snapshot','P':[P[p] for p in s],'F':[[f,m(F[f][1]),m(F[f][2]),[[m(k[0]),k[1],k[2]] for k in F[f][3]],None] for f in fo]}
 C=at[json.load(open('settings.json'))['center']];pf=next(f for f in D['F'] if any(k[0]==C and k[1]==1 and k[2]==1 for k in f[3]))
-json.dump({'id':D['P'][C][0],'center':C,'father':pf[1],'mother':pf[2]},open('center.json','w'));json.dump(D,open('d.json','w'))
+ST=json.load(open('settings.json'))
+json.dump({'id':D['P'][C][0],'center':C,'also':[at[x] for x in ST.get('also_center',[]) if x in at],'father':pf[1],'mother':pf[2]},open('center.json','w'));json.dump(D,open('d.json','w'))
 json.dump(anchor,open('anchor.json','w'));print('approximate, used for placing only',len(anchor))

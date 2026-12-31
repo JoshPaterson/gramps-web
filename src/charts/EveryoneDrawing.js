@@ -3,14 +3,20 @@
 
 const FONT = 'Inter, system-ui, sans-serif'
 
-export function createEveryoneDrawing({canvas: c, data, onHover, onSelect}) {
+export function createEveryoneDrawing({
+  canvas: c,
+  data,
+  onHover,
+  onSelect,
+  onDeselect = () => {},
+}) {
   const g = c.getContext('2d')
   const P = data.people
   const Fm = data.families
   const E = data.links
   const BR = data.layout
 
-  // people: id, name, born, died, generation, branch, direct ancestor, next step toward the center, then birth year (estimated where born is empty), then the likely range [from, to] of an estimated birth year or the year when it is recorded as approximate, then surname
+  // people: id, name, born, died, generation, branch, direct ancestor, next step toward the center, then birth year (estimated where born is empty), then the likely range [from, to] of an estimated birth year or the year when it is recorded as approximate, then surname, then what goes before the year of death (c., before, after)
   const n = P.length
   const CENTER = P.findIndex(p => p[0] === data.center)
   const SURNAMES = data.branches
@@ -25,18 +31,28 @@ export function createEveryoneDrawing({canvas: c, data, onHover, onSelect}) {
   const up = i => UP[i]
   const branch = i => (i < n ? P[i][5] : Fm[i - n][0])
   // The center, brothers and sisters all get the same weight
-  const HOME = (E.find(e => e[2] && e[1] === CENTER) || [-1])[0]
-  const SIBS = new Set(E.filter(e => e[2] && e[0] === HOME).map(e => e[1]))
+  // half brothers and sisters too
+  const PARENTS = new Set()
+  for (const e of E)
+    if (e[2] && e[1] === CENTER)
+      for (const q of E) if (!q[2] && q[1] === e[0]) PARENTS.add(q[0])
+  const HOME = new Set(E.filter(e => !e[2] && PARENTS.has(e[0])).map(e => e[1]))
+  for (const e of E) if (e[2] && e[1] === CENTER) HOME.add(e[0])
+  const SIBS = new Set(E.filter(e => e[2] && HOME.has(e[0])).map(e => e[1]))
   const direct = i => i < n && (P[i][6] === 1 || SIBS.has(i))
   let isDark = false
+  // the color of the page, which mixes with the pale colors
+  let page = ''
   const dark = () => isDark
   const est = i => P[i][2] === null
   // everyone whose line to the center runs through this person's parents, plus the person
   const kin = data.kin
-    .map(([id, name]) => {
+    .slice(0, 3)
+    .map(([id, name, main]) => {
       const r = P.findIndex(p => p[0] === id)
       return {
         name,
+        main: !!main,
         r,
         L:
           r < 0
@@ -70,6 +86,11 @@ export function createEveryoneDrawing({canvas: c, data, onHover, onSelect}) {
   const far = e => (up(e[0]) === e[1] ? e[0] : e[1])
   function groupOf() {
     const o = []
+    const kinFamilies = {}
+    for (const {r} of kin)
+      kinFamilies[r] = new Set(
+        E.filter(e => !e[2] && e[0] === r).map(e => e[1])
+      )
     for (let i = 0; i < n + Fm.length; i++) {
       let v = branch(i)
       if (v === 4) {
@@ -81,10 +102,9 @@ export function createEveryoneDrawing({canvas: c, data, onHover, onSelect}) {
             break
           }
         }
-        if (v === CLOSE && i < n) {
-          const q = kin.findIndex(z =>
-            E.some(e => !e[2] && e[0] === z.r && e[1] === up(i))
-          )
+        // children of such a person, with their partners and descendants
+        for (let j = i; v === CLOSE && j >= 0; j = up(j)) {
+          const q = kin.findIndex(z => j < n && kinFamilies[z.r]?.has(up(j)))
           if (q >= 0) v = 4 + q
         }
       } else if (v > 4) v = -1
@@ -288,7 +308,7 @@ export function createEveryoneDrawing({canvas: c, data, onHover, onSelect}) {
         ? ['#3a8eea', '#19a585', '#e76f2c', '#d251a2', '#dcdcdc', '#8c8c8c']
         : ['#257de0', '#12876b', '#e8601c', '#b52f86', '#333', '#8c8c8c'],
       ink: d ? '#efefef' : '#191919',
-      bg: d ? '#191919' : '#fff',
+      bg: page || (d ? '#191919' : '#fff'),
       line: d ? '#555' : '#bcbcbc',
       mut: d ? '#a8a8a8' : '#5c5c5c',
     }
@@ -360,13 +380,14 @@ export function createEveryoneDrawing({canvas: c, data, onHover, onSelect}) {
   const draw = () => {
     if (!raf) raf = requestAnimationFrame(paint)
   }
+  const died = p => (p[11] || '') + p[3]
   const life = p =>
     p[2] && p[3]
-      ? `${p[2]}–${p[3]}`
+      ? `${p[2]}–${died(p)}`
       : p[2]
       ? `born ${p[2]}`
       : p[3]
-      ? `died ${p[3]}`
+      ? `died ${died(p)}`
       : ''
   // someone whom the user may not see has no year, and takes the color of the
   // next person toward the center
@@ -484,7 +505,7 @@ export function createEveryoneDrawing({canvas: c, data, onHover, onSelect}) {
     for (const e of tree) {
       if (!okE(e)) continue
       const i = far(e)
-      const c = e[2] && e[0] === HOME ? 6 : count[i]
+      const c = e[2] && HOME.has(e[0]) ? 6 : count[i]
       const q = Math.round(Math.log2(Math.max(1, c)) * 2)
       const v = grp[i]
       const a = heavy(e) ? 1 : 0
@@ -771,10 +792,16 @@ export function createEveryoneDrawing({canvas: c, data, onHover, onSelect}) {
       }
       if (k < 0.9) {
         g.font = '700 20px ' + f
-        for (let b = 0; b < 4; b++) {
-          const s = SURNAMES[b]
-          const A = by[b]
-          {
+        // a smaller branch marked as a main one gets the same kind of label
+        const main = [
+          ...[0, 1, 2, 3].map(b => [SURNAMES[b], by[b], col.c[b]]),
+          ...kin
+            .map((q, j) => [q.name, q.L, col.kin[j], q.main])
+            .filter(q => q[3]),
+        ]
+        const small = kin.map((q, j) => (q.main ? -1 : j)).filter(j => j >= 0)
+        for (const [s, A, color] of main) {
+          if (A.length) {
             const c = A.reduce(
               (s, i) => [s[0] + sx(i) / A.length, s[1] + sy(i) / A.length],
               [0, 0]
@@ -784,7 +811,7 @@ export function createEveryoneDrawing({canvas: c, data, onHover, onSelect}) {
               c[1] + (c[1] - sy(CENTER)) * 0.8,
             ])
             if (t) {
-              text(s, t[0], t[1], age ? col.ink : col.c[b])
+              text(s, t[0], t[1], age ? col.ink : color)
               g.globalAlpha = 1
             }
           }
@@ -797,9 +824,9 @@ export function createEveryoneDrawing({canvas: c, data, onHover, onSelect}) {
           let m = 1e9
           let keep
           for (const o of [
-            [0, 1, 2],
-            [2, 1, 0],
-            [1, 2, 0],
+            small,
+            [...small].reverse(),
+            [...small.slice(1), ...small.slice(0, 1)],
           ]) {
             let c = 0
             for (const j of o) delete spots[kin[j].name]
@@ -821,13 +848,14 @@ export function createEveryoneDrawing({canvas: c, data, onHover, onSelect}) {
             used.length = base
             if (c < m) {
               m = c
-              keep = kin.map(q => spots[q.name])
+              keep = small.map(j => spots[kin[j].name])
             }
           }
-          kin.forEach((q, j) => (spots[q.name] = keep[j]))
+          small.forEach((j, i) => (spots[kin[j].name] = keep[i]))
           spots.set = 1
         }
-        for (const [kj, q] of kin.entries()) {
+        for (const kj of small) {
+          const q = kin[kj]
           const t = place(q)
           if (!t) continue
           const [x, y, to, w] = t
@@ -905,7 +933,7 @@ export function createEveryoneDrawing({canvas: c, data, onHover, onSelect}) {
       const h = heavy(e)
       const w = Math.max(
         h ? 1.3 : 0.6,
-        limbW(e[2] && e[0] === HOME ? 6 : count[far(e)])
+        limbW(e[2] && HOME.has(e[0]) ? 6 : count[far(e)])
       )
       const q = Math.max(0, r - w / 2 - 1)
       const z = w + (h ? 100 : 0)
@@ -970,7 +998,8 @@ export function createEveryoneDrawing({canvas: c, data, onHover, onSelect}) {
     draw()
   }
   function select(id, go) {
-    const i = P.findIndex(p => p[0] === id)
+    // people whom the user may not see have no ID
+    const i = id ? P.findIndex(p => p[0] === id) : -1
     sel = i
     trace()
     if (go && i >= 0) {
@@ -1092,7 +1121,8 @@ export function createEveryoneDrawing({canvas: c, data, onHover, onSelect}) {
     pointerup(e) {
       if (pts.delete(e.pointerId) && !pts.size && !pinched && moved < 6) {
         const i = near(...at(e))
-        if (i >= 0 && P[i][0]) onSelect(P[i][0])
+        if (i < 0) onDeselect()
+        else if (P[i][0]) onSelect(P[i][0])
       }
     },
     pointercancel(e) {
@@ -1119,9 +1149,11 @@ export function createEveryoneDrawing({canvas: c, data, onHover, onSelect}) {
         draw()
       }
     },
-    setDark(on) {
-      if (isDark !== on) {
+    setDark(on, background = '') {
+      const color = /^#[0-9a-f]{6}$/i.test(background) ? background : ''
+      if (isDark !== on || page !== color) {
         isDark = on
+        page = color
         theme()
         draw()
       }

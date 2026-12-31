@@ -60,9 +60,8 @@ const data = {
   },
 }
 
-function drawing(options = {}) {
+function drawing({canvas = document.createElement('canvas'), ...options} = {}) {
   vi.stubGlobal('requestAnimationFrame', () => 1)
-  const canvas = document.createElement('canvas')
   canvas.getContext = () => ({})
   return createEveryoneDrawing({
     canvas,
@@ -105,6 +104,44 @@ describe('drawing of everyone', () => {
     const [ann] = chart.find(['ann'])
     expect(ann).toMatchObject({generation: 2, ancestor: 2})
     expect(chart.find(['cat'])[0]).toMatchObject({generation: 1, ancestor: 0})
+  })
+
+  it('says how certain the year of death is', () => {
+    const about = structuredClone(data)
+    about.people[0] = [...person('I1', 'Ann', 1, 6), 'c. ']
+    about.people[0][3] = 1473
+    const [ann] = drawing({data: about}).find(['ann'])
+    expect(ann.life).toBe('1900–c. 1473')
+  })
+
+  it('selects a person who is clicked, and nobody on the background', () => {
+    const canvas = document.createElement('canvas')
+    canvas.setPointerCapture = () => {}
+    const onSelect = vi.fn()
+    const onDeselect = vi.fn()
+    const chart = drawing({canvas, onSelect, onDeselect})
+    chart.resize(800, 600)
+    chart.viewport.centreRoot()
+    const click = (clientX, clientY) => {
+      for (const type of ['pointerdown', 'pointerup'])
+        canvas.dispatchEvent(
+          Object.assign(new Event(type), {pointerId: 1, clientX, clientY})
+        )
+    }
+    click(400, 300)
+    expect(onSelect).toHaveBeenCalledWith('I3')
+    expect(onDeselect).not.toHaveBeenCalled()
+    click(5, 5)
+    expect(onDeselect).toHaveBeenCalledOnce()
+    expect(onSelect).toHaveBeenCalledOnce()
+  })
+
+  it('shows no line once nobody is selected', () => {
+    const chart = drawing()
+    chart.setHome('I3')
+    chart.select('I5')
+    chart.select('')
+    expect(names(chart)).toEqual([])
   })
 
   it('does not find people without an ID, whom the user may not see', () => {

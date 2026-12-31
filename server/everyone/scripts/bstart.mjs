@@ -1,7 +1,7 @@
 // Families view: every couple at exactly the distance its birth years say; only the angle is free. Search for few crossings and even spacing
 import fs from 'fs';const [,,IN,OUT,SEC='50',T0='.6',T1='.03',SEED='1']=process.argv,env=process.env;
 let sd=+SEED*7919+1;const rnd=()=>{sd=(sd*1664525+1013904223)>>>0;return sd/4294967296};
-const ST=JSON.parse(fs.readFileSync('settings.json')),LL=Object.fromEntries([...ST.left_partner.map(i=>[i,1]),...ST.right_partner.map(i=>[i,-1])]);
+const ST=JSON.parse(fs.readFileSync('settings.json')),LL=Object.fromEntries([...(ST.left_partner||[]).map(i=>[i,1]),...(ST.right_partner||[]).map(i=>[i,-1])]);
 const L=JSON.parse(fs.readFileSync('layf.json')),D=JSON.parse(fs.readFileSync('d.json')),YR=JSON.parse(fs.readFileSync('years.json')),n=L.n,N=L.up.length,up=L.up,J=L.J,NOW=2026.99,PY=1;
 const pos=JSON.parse(fs.readFileSync(IN)),AS=pos.polar?1:1.25,p0=pos.pos,anc=new Set(L.anc);anc.add(J);const inT=i=>L.gen[i]!==null,rad=i=>anc.has(i)?15:10;
 const cl=new Int32Array(N).map((_,i)=>i),root=i=>{while(cl[i]!==i)i=cl[i]=cl[cl[i]];return i};

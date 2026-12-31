@@ -10,22 +10,25 @@ last drawing stays. People keep their place from one drawing to the next.
 
 The container needs no network and no ports:
 
-| Setting | Meaning                                                   |
-| ------- | --------------------------------------------------------- |
-| `DB`    | The tree's `sqlite.db`, mounted read-only                 |
-| `DATA`  | A writable folder, `EVERYONE_DIR` of Gramps Web           |
-| `TREE`  | The ID of the tree. The drawing is `<DATA>/<TREE>.json`   |
-| `QUIET` | Seconds without a change before drawing, 300 unless given |
+| Setting | Meaning                                                               |
+| ------- | --------------------------------------------------------------------- |
+| `DB`    | Gramps's `grampsdb` folder, or the `sqlite.db` of one tree, read-only |
+| `DATA`  | A writable folder, `EVERYONE_DIR` of Gramps Web                       |
+| `TREE`  | The IDs of the trees to draw, separated by spaces                     |
+| `QUIET` | Seconds without a change before drawing, 300 unless given             |
 
-`DATA` holds what belongs to one family and must never be committed:
+The drawing of a tree is `<DATA>/<tree ID>.json`. The folder `<DATA>/<tree ID>`
+holds what belongs to one family and must never be committed:
 
-- `settings.json`: the person in the `center`, by Gramps ID; the names of the
-  four `branches`, those of the center's father's father, father's mother,
-  mother's father and mother's mother; `kin`, smaller branches as pairs of the
-  Gramps ID they start at and a name; `children_take_color_of`, those of them
-  whose children get their color, except for `keep_own_color`; and
-  `left_partner` and `right_partner`, who stands on which side of a couple.
-- `state`: the last drawing, from which the next one starts. There is no way
-  yet to start without one.
+- `settings.json`: the person in the `center`, by Gramps ID; `also_center`, half
+  brothers and sisters who share the middle; the names of the four `branches`,
+  those of the center's father's father, father's mother, mother's father and
+  mother's mother; `kin`, up to three other branches as pairs of the Gramps ID
+  they start at and a name, with `1` after the name for a label as large as
+  those of the four; `children_take_color_of`, those of them whose children get
+  their color, except for `keep_own_color`; and `left_partner` and
+  `right_partner`, who stands on which side of a couple.
+- `state`: the last drawing, from which the next one starts. Without it the tree
+  is drawn from nothing. Keep it afterwards, or everyone moves.
 
 Records tagged `owner-only` or `not-for-web` are left out of the drawing.

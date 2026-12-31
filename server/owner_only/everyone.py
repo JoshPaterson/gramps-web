@@ -34,7 +34,7 @@ def redact(person, visible):
     if recorded and not birth:
         person = [*person[:2], None, *person[3:8], None, "", *person[10:]]
     if person[3] is not None and not death:
-        person = [*person[:3], None, *person[4:]]
+        person = [*person[:3], None, *person[4:11]]
     return person
 
 

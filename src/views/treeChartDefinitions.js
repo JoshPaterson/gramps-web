@@ -546,7 +546,7 @@ export const chartDefinitions = {
     }),
     render: ({grampsId, appState, state}) => html`
       <grampsjs-everyone-chart
-        grampsId=${grampsId}
+        grampsId=${state.deselected ? '' : grampsId}
         ?age=${Boolean(state.age)}
         .appState="${appState}"
       >

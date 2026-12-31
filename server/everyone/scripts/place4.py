@@ -19,4 +19,5 @@ def keep(q):
     x,y=q[i][0]-A[0],q[i][1]-A[1];u,v=o[i][0]-C[0],o[i][1]-C[1];a+=x*u+y*v;b+=x*v-y*u
   t=math.atan2(b,a);c,s=math.cos(t),math.sin(t);print('kept turn',round(math.degrees(t)))
   return[[round((x*c-y*s)*.4,5),round((x*s+y*c)*.4,5)] for x,y in q]
-w({'xy':loose(keep(B['pos'])),'up':[[i,K['up'][i]] for i in ok if K['up'][i]!=up[i]]},'branching.json')
+first=lambda q:[[round(x*.4,5),round(y*.4,5)] for x,y in q]
+w({'xy':loose((keep if os.path.exists('prev/branching.json') else first)(B['pos'])),'up':[[i,K['up'][i]] for i in ok if K['up'][i]!=up[i]]},'branching.json')

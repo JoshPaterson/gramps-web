@@ -1,11 +1,13 @@
 #!/bin/bash
-# Redraw everyone after the tree on this server has changed, and has then been
-# left alone for a while, as after a sync. DB: the tree's SQLite file, read
-# only. DATA: the folder with <TREE>.json and the state of the last drawing.
+# Redraw everyone after a tree on this server has changed, and has then been
+# left alone for a while, as after a sync. DB: the folder with a folder for each
+# tree, or one tree's SQLite file; read only. TREE: the IDs of the trees. DATA:
+# the folder for the drawings. See README.md.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd); QUIET=${QUIET:-300}; EVERY=${EVERY:-60}
-stamp(){ stat -c '%Y %s' "$DB" 2>/dev/null; }
-content(){ python3 - "$DB" <<'P'
+declare -A SEEN TRIED
+stamp(){ stat -c '%Y %s' "$1" 2>/dev/null; }
+content(){ python3 - "$1" <<'P'
 import hashlib,sqlite3,sys
 c=sqlite3.connect(f'file:{sys.argv[1]}?mode=ro',uri=True);h=hashlib.sha256()
 for t in('person','family','event','tag'):
@@ -13,21 +15,29 @@ for t in('person','family','event','tag'):
 print(h.hexdigest())
 P
 }
-export STATE="$DATA/state"
-export SETTINGS="$DATA/settings.json"
-if [ ! -d "$STATE" ] || [ ! -f "$SETTINGS" ];then echo "Missing $STATE or $SETTINGS, see README.md"; sleep 600; exit 1; fi
-SEEN="" TRIED=$(cat "$DATA/drawn-from" 2>/dev/null)
+look(){ # look at tree $1, whose database is $2 and whose settings are in folder $3
+  local now c; now=$(stamp "$2")
+  [ -n "$now" ] && [ "$now" != "${SEEN[$1]:-}" ] && [ $(($(date +%s) - ${now% *})) -ge "$QUIET" ] || return 0
+  # empty while the site is writing: try again on the next round
+  c=$(content "$2"); [ -n "$c" ] || return 0
+  SEEN[$1]=$now; [ "$c" != "${TRIED[$1]:-$(cat "$3/drawn-from" 2>/dev/null)}" ] || return 0
+  TRIED[$1]=$c; echo "$(date -Is) $1 has changed, drawing it"
+  if (T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; set -e; export STATE="$3/state" SETTINGS="$3/settings.json"
+      python3 "$HERE/scripts/fromgramps.py" "$2" "$T/tree.sqlite" "$T/links.json"; "$HERE/rebuild.sh" "$T/tree.sqlite" "$T/links.json" "$DATA/$1.json");then
+    echo "$c" > "$3/drawn-from"; echo "$(date -Is) $1 done"
+  else echo "$(date -Is) $1 FAILED, the last drawing stays"; fi
+}
+FOUND=""
+for t in $TREE;do for d in "$DATA/$t" "$DATA";do [ -f "$d/settings.json" ] && FOUND=1; done; done
+if [ -z "$FOUND" ];then echo "Missing settings.json in $DATA, see README.md"; sleep 600; exit 1; fi
 while :;do
-  NOW=$(stamp)
-  if [ -n "$NOW" ] && [ "$NOW" != "$SEEN" ] && [ $(($(date +%s) - ${NOW% *})) -ge "$QUIET" ];then
-    # empty while the site is writing: try again on the next round
-    C=$(content); [ -n "$C" ] && SEEN=$NOW
-    if [ -n "$C" ] && [ "$C" != "$TRIED" ];then
-      TRIED=$C; echo "$(date -Is) the tree has changed, drawing it"
-      if (T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; set -e; python3 "$HERE/scripts/fromgramps.py" "$DB" "$T/tree.sqlite" "$T/links.json"; "$HERE/rebuild.sh" "$T/tree.sqlite" "$T/links.json" "$DATA/$TREE.json");then
-        echo "$C" > "$DATA/drawn-from"; echo "$(date -Is) done"
-      else echo "$(date -Is) FAILED, the last drawing stays"; fi
-    fi
-  fi
+  for t in $TREE;do
+    d="$DATA/$t"
+    # with a single database file, everything can be in DATA itself
+    [ -f "$d/settings.json" ] || { [ -f "$DB" ] && d=$DATA; }
+    [ -f "$d/settings.json" ] || continue
+    [ -d "$DB" ] && db="$DB/$t/sqlite.db" || db=$DB
+    look "$t" "$db" "$d"
+  done
   [ "${ONCE:-}" ] && exit; sleep "$EVERY"
 done

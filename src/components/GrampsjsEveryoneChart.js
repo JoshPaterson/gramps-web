@@ -12,6 +12,12 @@ let cached = null
 const isDark = () =>
   document.documentElement.getAttribute('data-theme') === 'dark'
 
+// The color of the page, which depends on the theme and its accent color
+const pageColor = () =>
+  getComputedStyle(document.documentElement)
+    .getPropertyValue('--md-sys-color-surface')
+    .trim()
+
 // Everyone in the tree, one dot per person. The backend computes the drawing
 // when the tree changes and serves it at `/api/everyone/`:
 // - `people`: [Gramps ID, name, year of birth, year of death, generation,
@@ -62,9 +68,9 @@ export class GrampsjsEveryoneChart extends GrampsjsAppStateMixin(LitElement) {
         #side {
           position: absolute;
           top: 0;
-          right: 0;
+          right: 16px;
           width: 250px;
-          max-height: 100%;
+          max-height: calc(100% - 8px);
           display: flex;
           flex-direction: column;
           gap: 8px;
@@ -189,6 +195,7 @@ export class GrampsjsEveryoneChart extends GrampsjsAppStateMixin(LitElement) {
       _error: {state: true},
       _ready: {state: true},
       _dark: {state: true},
+      _page: {state: true},
     }
   }
 
@@ -201,6 +208,7 @@ export class GrampsjsEveryoneChart extends GrampsjsAppStateMixin(LitElement) {
     this._error = ''
     this._ready = false
     this._dark = isDark()
+    this._page = pageColor()
     this._drawing = null
     this._boundDbChanged = () => {
       cached = null
@@ -218,10 +226,11 @@ export class GrampsjsEveryoneChart extends GrampsjsAppStateMixin(LitElement) {
     window.addEventListener('db:changed', this._boundDbChanged)
     this._themeObserver = new MutationObserver(() => {
       this._dark = isDark()
+      this._page = pageColor()
     })
     this._themeObserver.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ['data-theme'],
+      attributeFilter: ['data-theme', 'style'],
     })
   }
 
@@ -270,6 +279,7 @@ export class GrampsjsEveryoneChart extends GrampsjsAppStateMixin(LitElement) {
         this._info = info
       },
       onSelect: grampsId => this._select(grampsId),
+      onDeselect: () => fireEvent(this, 'everyone:deselected'),
     })
     this._resize()
     this._ready = true
@@ -289,7 +299,7 @@ export class GrampsjsEveryoneChart extends GrampsjsAppStateMixin(LitElement) {
     if (!drawing) {
       return
     }
-    drawing.setDark(this._dark)
+    drawing.setDark(this._dark, this._page)
     drawing.setAge(this.age)
     drawing.setHome(this.appState.settings.homePerson)
     if (this.grampsId !== this._shown) {

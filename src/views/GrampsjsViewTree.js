@@ -329,6 +329,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
     // The handles of the expanded branches that the fetched people include
     this._expanded = new Set()
     this._selectedPerson = undefined
+    this._shownId = ''
     this._editMode = false
     this._chartState = {}
     // The timers of number settings waiting to be saved, by setting key
@@ -407,6 +408,11 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
       this._dataUrl = ''
       this._loadedUrl = ''
       this._chartState = {}
+    }
+    // A newly shown person is selected again
+    if (this.grampsId !== this._shownId) {
+      this._shownId = this.grampsId
+      this._chartState = {...this._chartState, deselected: false}
     }
     // Expanded branches belong to one chart of one person
     const branchesOf = `${this.chart}:${this.grampsId}`
@@ -516,7 +522,11 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
       <div id="tabs">${this.renderTabs()}</div>
       <div style="position: relative;">
         <div id="controls">${this.renderControls()}</div>
-        <div id="chart" @pedigree:expand-branch=${this._expandBranch}>
+        <div
+          id="chart"
+          @pedigree:expand-branch=${this._expandBranch}
+          @everyone:deselected=${() => this.setChartState({deselected: true})}
+        >
           ${this.renderChart()}
         </div>
         ${this.renderSelectedPerson()}
@@ -629,7 +639,8 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
     return html`
       <md-icon-button
         @click=${this._backToHomePerson}
-        ?disabled=${this.grampsId === this.settings.homePerson}
+        ?disabled=${this.grampsId === this.settings.homePerson &&
+        !this._chartState.deselected}
         aria-label="${this._('Home Person')}"
         id="button-home"
         ><grampsjs-icon
@@ -701,7 +712,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
   // their page
   renderSelectedPerson() {
     const profile = this._selectedPerson?.profile
-    if (!profile) {
+    if (!profile || this._chartState.deselected) {
       return ''
     }
     const name = formatChartName(profile, this.settingValues.nameDisplayFormat)
@@ -1026,6 +1037,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
   }
 
   _backToHomePerson() {
+    this.setChartState({deselected: false})
     this._navigate(this.chart, this.settings.homePerson)
   }
 
@@ -1152,6 +1164,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
   // page, in the chart that is shown or that a URL without a chart would get
   // A person selected elsewhere is shown without a connection.
   _selectPerson(event) {
+    this.setChartState({deselected: false})
     const chart = this.active ? this.chart : this._chartWithoutPath
     this._navigate(
       chart,
