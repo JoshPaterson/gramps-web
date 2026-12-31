@@ -11,7 +11,7 @@ R=[l.split() for l in open('prev/li1.pos')];S={int(l.split()[0]):list(map(float,
 mem1=[[] for _ in B]
 for i,g in enumerate(g1):
   if g:mem1[g[0]].append(i)
-n=len(B);X=[None]*n;out=[None]*n;SH={};col=[0]*n;same=mod=0;news=[]
+n=len(B);X=[None]*n;out=[None]*n;SH={};col=[0]*n;same=0;news=[];mods=[]
 for k,(cu,ps) in enumerate(B):
   old=[(p,at0[id1[p[0]]]) for p in ps if id1[p[0]] in at0 and g0[at0[id1[p[0]]]]]
   if not ps: # a family with no known parents
@@ -24,7 +24,7 @@ for k,(cu,ps) in enumerate(B):
     r=R[q];X[k]=(float(r[0]),float(r[1]));out[k]=[float(r[2]),r[3]];same+=1
     if q in S:SH[k]=S[q]
     continue
-  mod+=1;T=[pos[j] for _,j in old];cx=sum(t[0] for t in T)/len(T);cy=sum(t[1] for t in T)/len(T);mx=sum(p[1] for p,_ in old)/len(old);my=sum(p[2] for p,_ in old)/len(old);best=None
+  mods.append(k);T=[pos[j] for _,j in old];cx=sum(t[0] for t in T)/len(T);cy=sum(t[1] for t in T)/len(T);mx=sum(p[1] for p,_ in old)/len(old);my=sum(p[2] for p,_ in old)/len(old);best=None
   for f in(1,-1):
     a=b=0
     for (p,_),t in zip(old,T):x,y=(p[1]-mx)*f,p[2]-my;u,v=t[0]-cx,t[1]-cy;a+=x*u+y*v;b+=x*v-y*u
@@ -68,6 +68,21 @@ for k in sorted(roots,key=lambda k:-sz[k]):
   _,t,d=best;X[k]=(X[p][0]+d*math.cos(t),X[p][1]+d*math.sin(t));out[k]=[t,'1'];col[k]=col[p];lay(k,t,2.4);rp.append((sz[k],round(d)))
   st=[k]
   while st:u=st.pop();add(X[u]);st+=ch[u]
-print('groups',n,'unchanged',same,'changed',mod,'new',len(news),'in',len(roots),'places; sizes',rp[:14])
+print('groups',n,'unchanged',same,'changed',len(mods),'new',len(news),'in',len(roots),'places; sizes',rp[:14])
 open('c0.pos','w').write(''.join('%.6f %.6f %.8f %s %d %d\n'%(X[k][0],X[k][1],out[k][0],out[k][1],sz[k],par[k]) for k in range(n)))
 open('c0.pos.sh','w').write(''.join(str(k)+' '+' '.join('%.8f'%v for v in s)+'\n' for k,s in sorted(SH.items())));open('col.txt','w').write('\n'.join(map(str,col))+'\n')
+# a couple that hangs from other people than before is placed again, with everyone beyond it
+def ids(C,g,I,q):return {I[p[0]] for p in C[q][1]} if q>=0 else set()
+old_k=[None]*n
+for k,(cu,ps) in enumerate(B):
+  for p in ps:
+    i=at0.get(id1[p[0]])
+    if i is not None and g0[i]:old_k[k]=g0[i][0];break
+isn=set(news);par0=[int(r[5]) for r in R];moved=[]
+for k in order:
+  q=old_k[k]
+  if k in isn or q is None or par[k]<0 or par0[q]<0 or par[k] in isn:continue
+  a=ids(B,g1,id1,par[k]);b=ids(A,g0,id0,par0[q])
+  if a and b and not a&b:moved.append(k)
+print('hanging elsewhere',len(moved),'with',sum(sz[k] for k in moved));news+=moved
+open('new.txt','w').write(' '.join(map(str,news+[~k for k in mods]))+'\n')

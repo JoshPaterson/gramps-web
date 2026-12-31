@@ -8,6 +8,13 @@ minute. When the tree has changed and then been left alone for five minutes, as
 after a sync, it runs `rebuild.sh` and replaces the drawing. If that fails, the
 last drawing stays. People keep their place from one drawing to the next.
 
+`scripts/relax.cpp` spreads the tree out: it turns and stretches whole limbs at
+once and never lets two lines cross that didn't before. New people get a free
+spot beside their relatives, a big new branch limb by limb, and only small twigs
+close by make room. `state/shape` records how a drawing was spread. When a new
+version of `rebuild.sh` spreads trees another way, the next drawing starts from
+the last one but moves everyone.
+
 The container needs no network and no ports:
 
 | Setting | Meaning                                                               |
@@ -29,6 +36,7 @@ holds what belongs to one family and must never be committed:
   their color, except for `keep_own_color`; and `left_partner` and
   `right_partner`, who stands on which side of a couple.
 - `state`: the last drawing, from which the next one starts. Without it the tree
-  is drawn from nothing. Keep it afterwards, or everyone moves.
+  is drawn from nothing, by `scripts/grow.cpp`, and then spread. Keep it
+  afterwards, or everyone moves.
 
 Records tagged `owner-only` or `not-for-web` are left out of the drawing.

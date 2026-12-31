@@ -3,6 +3,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3-numpy p
 WORKDIR /everyone
 COPY package.json *.sh ./
 COPY scripts scripts
-RUN npm install --no-audit --no-fund && g++ -O3 -fopenmp -std=c++17 -o grow scripts/grow.cpp && chmod +x *.sh
+RUN npm install --no-audit --no-fund && for p in grow relax;do g++ -O3 -ffast-math -fopenmp -std=c++17 -o $p scripts/$p.cpp || exit 1; done && chmod +x *.sh
 ENV PY=python3
 CMD ["nice", "-n", "15", "./watch.sh"]
