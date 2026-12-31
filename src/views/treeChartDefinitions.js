@@ -6,6 +6,8 @@ import '@material/web/iconbutton/icon-button.js'
 import '@material/web/menu/menu'
 import '@material/web/menu/menu-item'
 import {
+  mdiCollapseAllOutline,
+  mdiExpandAllOutline,
   mdiMagnifyMinusOutline,
   mdiMagnifyPlusOutline,
   mdiPalette,
@@ -321,6 +323,31 @@ function renderEveryoneControls(view) {
   `
 }
 
+// The generations a tree chart shows with `showAll`, more than any family tree
+// has
+const allGenerations = 200
+
+// A button that shows all generations of a tree chart, or again as many as its
+// settings say
+function renderShowAllControls(view, label) {
+  const {showAll} = view.chartState
+  const text = view._(showAll ? 'Show fewer generations' : label)
+  return html`
+    <md-icon-button
+      id="btn-show-all"
+      aria-label="${text}"
+      @click=${() => view.setChartState({showAll: !showAll})}
+      ><grampsjs-icon
+        path="${showAll ? mdiCollapseAllOutline : mdiExpandAllOutline}"
+        color="currentColor"
+      ></grampsjs-icon
+    ></md-icon-button>
+    <grampsjs-tooltip for="btn-show-all" .appState="${view.appState}"
+      >${text}</grampsjs-tooltip
+    >
+  `
+}
+
 export const chartDefinitions = {
   ancestor: {
     settings: [
@@ -350,6 +377,7 @@ export const chartDefinitions = {
       >
       </grampsjs-tree-chart>
     `,
+    renderControls: view => renderShowAllControls(view, 'Show all ancestors'),
   },
 
   descendant: {
@@ -381,6 +409,7 @@ export const chartDefinitions = {
       >
       </grampsjs-tree-chart>
     `,
+    renderControls: view => renderShowAllControls(view, 'Show all descendants'),
   },
 
   hourglass: {
@@ -414,6 +443,8 @@ export const chartDefinitions = {
       >
       </grampsjs-tree-chart>
     `,
+    renderControls: view =>
+      renderShowAllControls(view, 'Show all ancestors and descendants'),
   },
 
   relationship: {
@@ -573,6 +604,16 @@ export function chartSettingValues(definition, settings = {}) {
         setting.type === 'number' ? clampSettingValue(setting, value) : value,
       ]
     })
+  )
+}
+
+// Returns the setting values of a chart with every generation it can show
+export function showAllValues(values) {
+  return Object.fromEntries(
+    Object.entries(values).map(([name, value]) => [
+      name,
+      ['ancestors', 'descendants'].includes(name) ? allGenerations : value,
+    ])
   )
 }
 

@@ -38,6 +38,7 @@ import {
   chartDefinitions,
   chartSettingValues,
   clampSettingValue,
+  showAllValues,
 } from './treeChartDefinitions.js'
 import {hasConnectionRule} from '../components/GrampsjsPersonRelationship.js'
 import {fireEvent, isKeyEventInInput} from '../util.js'
@@ -101,7 +102,8 @@ const keyHandlingElements = ['grampsjs-pill-toggle', 'md-menu', 'md-dialog']
 // ignored.
 //
 // The branches of a tree chart can grow by one generation at a time. The
-// people of the expanded branches are fetched with the others.
+// people of the expanded branches are fetched with the others. The chart state
+// `showAll` shows all generations of a tree chart instead.
 export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
   static get styles() {
     return [
@@ -298,6 +300,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
       _currentTabId: {type: Number},
       _data: {type: Array},
       _expanded: {type: Object},
+      _allLoaded: {type: Boolean},
       _editMode: {type: Boolean},
       _chartState: {type: Object},
       _connectedPerson: {type: Object},
@@ -328,6 +331,10 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
     this._branchesOf = ''
     // The handles of the expanded branches that the fetched people include
     this._expanded = new Set()
+    // Whether the fetched people are those of all generations
+    this._allLoaded = false
+    // The chart that was last drawn with all generations, if any
+    this._allDrawnIn = ''
     this._selectedPerson = undefined
     this._shownId = ''
     this._editMode = false
@@ -350,6 +357,19 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
 
   get settingValues() {
     return chartSettingValues(this.definition, this.appState?.settings)
+  }
+
+  // The setting values the people are fetched for
+  get _requestValues() {
+    return this._chartState.showAll
+      ? showAllValues(this.settingValues)
+      : this.settingValues
+  }
+
+  // The setting values the chart is drawn with. It shows all generations once
+  // their people have arrived.
+  get _drawnValues() {
+    return this._allLoaded ? this._requestValues : this.settingValues
   }
 
   get chartState() {
@@ -407,6 +427,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
       this._data = []
       this._dataUrl = ''
       this._loadedUrl = ''
+      this._allLoaded = false
       this._chartState = {}
     }
     // A newly shown person is selected again
@@ -439,6 +460,23 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
     if (changed.has('_currentTabId')) {
       fireEvent(this, 'edit-mode:off', {})
     }
+    this._fitAllGenerations()
+  }
+
+  // Fits the chart into the view when it starts or stops showing all
+  // generations. With all of them, even the parents of the selected person can
+  // be far outside the view.
+  async _fitAllGenerations() {
+    const {chart} = this
+    const allDrawnIn = this._allLoaded && this._chartState.showAll ? chart : ''
+    const previous = this._allDrawnIn
+    this._allDrawnIn = allDrawnIn
+    if (allDrawnIn === previous || (allDrawnIn || previous) !== chart) {
+      return
+    }
+    // The viewport has the bounds of the new layout once the chart is drawn
+    await this._chartComponent()?.updateComplete
+    this._runViewportAction('fit')
   }
 
   handleUpdateStaleData() {
@@ -457,7 +495,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
     const url = chartDataUrl(
       this.definition,
       this.grampsId,
-      this.settingValues,
+      this._requestValues,
       this.appState?.i18n?.lang,
       [...this._branches.values()],
       this._connectedId
@@ -478,6 +516,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
     this._dataRequest += 1
     const request = this._dataRequest
     const expanded = new Set(this._branches.keys())
+    const showAll = Boolean(this._chartState.showAll)
     this.loading = true
     const data = await this.appState.apiGet(url)
     if (request !== this._dataRequest) {
@@ -489,6 +528,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
       this._data = data.data
       this._loadedUrl = url
       this._expanded = expanded
+      this._allLoaded = showAll
       // People without the selected person, such as no connection to
       // another person, leave no previous person below the chart
       if (!this._data.some(p => p.gramps_id === this.grampsId)) {
@@ -604,7 +644,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
       this.chart,
       definition.render({
         grampsId: this.grampsId,
-        values: this.settingValues,
+        values: this._drawnValues,
         data: this._data,
         canEdit: this._editMode,
         appState: this.appState,

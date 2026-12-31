@@ -749,9 +749,9 @@ describe('GrampsjsViewTree', () => {
   })
 })
 
-describe('expanded branches', () => {
-  const flush = () => new Promise(resolve => setTimeout(resolve))
+const flush = () => new Promise(resolve => setTimeout(resolve))
 
+describe('expanded branches', () => {
   // A view of the ancestor chart of R (I1), with R and F (I2)
   function makeBranchView() {
     const {view, apiGet} = makeView()
@@ -821,5 +821,94 @@ describe('expanded branches', () => {
     expect(view._expanded.size).toBe(0)
     view._fetchIfNeeded()
     expect(lastRules(apiGet)).toHaveLength(2)
+  })
+})
+
+describe('all generations', () => {
+  const generations = apiGet =>
+    rulesOf(apiGet.mock.calls.at(-1)[0]).rules.map(rule => rule.values[1])
+
+  const drawnGenerations = view => {
+    const container = document.createElement('div')
+    render(view.renderChart(), container)
+    const chart = container.querySelector('grampsjs-tree-chart')
+    return [chart.getAttribute('nAnc'), chart.getAttribute('nDesc')].map(Number)
+  }
+
+  function makeAllView(chart) {
+    const {view, apiGet} = makeView()
+    view._ = s => s
+    view._currentTabId = TREE_VIEWS.indexOf(chart)
+    view.willUpdate(new Map())
+    apiGet.mockResolvedValue({data: [{handle: 'R', gramps_id: 'I1'}]})
+    return {view, apiGet}
+  }
+
+  it.each([
+    ['ancestor', [201, 2], [4, 2]],
+    ['descendant', [2, 201], [2, 2]],
+    ['hourglass', [201, 201], [3, 2]],
+  ])(
+    'are shown in the %s chart once their people arrive',
+    async (chart, all, few) => {
+      const {view, apiGet} = makeAllView(chart)
+      view._fetchIfNeeded()
+      await flush()
+      expect(generations(apiGet)).toEqual(few)
+      view.setChartState({showAll: true})
+      view._fetchIfNeeded()
+      expect(generations(apiGet)).toEqual(all)
+      expect(drawnGenerations(view)).toEqual(few)
+      await flush()
+      expect(drawnGenerations(view)).toEqual(all)
+      view.setChartState({showAll: false})
+      expect(drawnGenerations(view)).toEqual(few)
+    }
+  )
+
+  it('are fitted into the view when they are shown and hidden', async () => {
+    const {view} = makeAllView('ancestor')
+    const fit = vi.fn()
+    view._chartComponent = () => ({
+      viewport: {fit},
+      updateComplete: Promise.resolve(),
+    })
+    const settle = async () => {
+      view._fetchIfNeeded()
+      await flush()
+      await view._fitAllGenerations()
+    }
+    await settle()
+    expect(fit).not.toHaveBeenCalled()
+    view.setChartState({showAll: true})
+    await settle()
+    await view._fitAllGenerations()
+    expect(fit).toHaveBeenCalledTimes(1)
+    view.setChartState({showAll: false})
+    await settle()
+    expect(fit).toHaveBeenCalledTimes(2)
+    // Leaving a chart with all generations does not fit the next chart
+    view.setChartState({showAll: true})
+    await settle()
+    view._currentTabId = TREE_VIEWS.indexOf('descendant')
+    view.willUpdate(new Map())
+    await settle()
+    expect(fit).toHaveBeenCalledTimes(3)
+  })
+
+  it('stay on for another person, but not in another chart', async () => {
+    const {view, apiGet} = makeAllView('ancestor')
+    view.setChartState({showAll: true})
+    view._fetchIfNeeded()
+    await flush()
+    view.grampsId = 'I2'
+    view.willUpdate(new Map())
+    view._fetchIfNeeded()
+    expect(generations(apiGet)).toEqual([201, 2])
+    view._currentTabId = TREE_VIEWS.indexOf('descendant')
+    view.willUpdate(new Map())
+    view._fetchIfNeeded()
+    expect(generations(apiGet)).toEqual([2, 2])
+    expect(view._allLoaded).toBe(false)
   })
 })

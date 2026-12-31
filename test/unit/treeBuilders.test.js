@@ -177,6 +177,14 @@ describe('getTree', () => {
     expect('children' in father).toBe(false)
   })
 
+  it('shows a person who is their own ancestor twice at any depth', () => {
+    const fLoop = family('fLoop', 'X', 'X', [childRef('X')])
+    const loop = new FamilyGraph([person('X', {parentFamily: fLoop})])
+    const tree = getTree(loop, 'X', 200, false)
+    expect(tree.children.map(c => c.person.handle)).toEqual(['X', 'X'])
+    expect(tree.children.some(c => 'children' in c)).toBe(false)
+  })
+
   it('ignores expanded branches within the depth or without parents', () => {
     const tree = ancestors('R', 3, false, {expanded: new Set(['F', 'FF'])})
     const [father] = tree.children

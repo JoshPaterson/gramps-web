@@ -95,6 +95,13 @@ const branchDepth = (tree, handle, depth, hasRelatives, expanded, onPath) => {
   return [depth, onPath]
 }
 
+// Returns the generations to build from a node of the person with `handle`: 1
+// for a person who is in `line`, the people between the root and the node, and
+// `generations` for anyone else. This ends a loop of people who are their own
+// ancestors, however many generations are shown.
+const generationsInLine = (handle, generations, line) =>
+  handle && line.includes(handle) ? Math.min(generations, 1) : generations
+
 // Returns the ancestors of the person with `handle` as a tree of `depth`
 // generations, with the father and the mother as the children of each node.
 // A node's `id` is its path from the root, such as `pfm` for the father's
@@ -107,7 +114,7 @@ export const getTree = (
   includeEmpty = true,
   {expanded = new Set()} = {}
 ) => {
-  const build = (personHandle, generations, i, label, onPath) => {
+  const build = (personHandle, generations, i, label, onPath, line) => {
     if (generations === 0) {
       return {}
     }
@@ -116,7 +123,7 @@ export const getTree = (
     const [depthHere, path] = branchDepth(
       tree,
       personHandle,
-      generations,
+      generationsInLine(personHandle, generations, line),
       Boolean(personHandle && (father || mother)),
       expanded,
       onPath
@@ -125,22 +132,23 @@ export const getTree = (
       return tree
     }
     const relations = graph.parentRelations(personHandle)
+    const lineHere = [...line, personHandle]
     tree.children = []
     if (father || includeEmpty) {
       tree.children.push({
-        ...build(father, depthHere - 1, i + 1, `${label}f`, path),
+        ...build(father, depthHere - 1, i + 1, `${label}f`, path, lineHere),
         relation: relations.father,
       })
     }
     if (mother || includeEmpty) {
       tree.children.push({
-        ...build(mother, depthHere - 1, i + 1, `${label}m`, path),
+        ...build(mother, depthHere - 1, i + 1, `${label}m`, path, lineHere),
         relation: relations.mother,
       })
     }
     return tree
   }
-  return build(handle, depth, 0, 'p', new Set())
+  return build(handle, depth, 0, 'p', new Set(), [])
 }
 
 // Returns the descendants of the person with `handle` as a tree of `depth`
@@ -153,7 +161,7 @@ export const getDescendantTree = (
   depth,
   {expanded = new Set()} = {}
 ) => {
-  const build = (personHandle, generations, i, label, onPath) => {
+  const build = (personHandle, generations, i, label, onPath, line) => {
     if (generations === 0) {
       return {}
     }
@@ -162,7 +170,7 @@ export const getDescendantTree = (
     const [depthHere, path] = branchDepth(
       tree,
       personHandle,
-      generations,
+      generationsInLine(personHandle, generations, line),
       children.length > 0,
       expanded,
       onPath
@@ -170,6 +178,7 @@ export const getDescendantTree = (
     if (depthHere === 1) {
       return tree
     }
+    const lineHere = [...line, personHandle]
     tree.children = children.map(
       ({handle: childHandle, relation}, childInd) => ({
         ...build(
@@ -177,14 +186,15 @@ export const getDescendantTree = (
           depthHere - 1,
           i + 1,
           `${label}c${childInd}`,
-          path
+          path,
+          lineHere
         ),
         relation,
       })
     )
     return tree
   }
-  return build(handle, depth, 0, 'p', new Set())
+  return build(handle, depth, 0, 'p', new Set(), [])
 }
 
 export const LegendCategorical = (
