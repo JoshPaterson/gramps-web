@@ -285,6 +285,18 @@ export function createEveryoneDrawing({
   let sub = -1
   const layers = {}
   const spots = {}
+  // finding the clearest spots for the branch names takes long, so while the view moves the names just follow their branches
+  let moving = false
+  let rest = 0
+  function move() {
+    moving = true
+    clearTimeout(rest)
+    rest = setTimeout(() => {
+      moving = false
+      draw()
+    }, 150)
+    draw()
+  }
   let k = 1
   let tx = 0
   let ty = 0
@@ -693,35 +705,39 @@ export function createEveryoneDrawing({
         if (spots.key !== key) {
           for (const q in spots) delete spots[q]
           spots.key = key
+          spots.view = [k, tx, ty]
         }
         if (s in spots) {
           const b = spots[s]
           if (b) free(b[0], b[1] - h, b[3], h + 4)
           return b
         }
-        const pts = L.map(i => [sx(i), sy(i)])
+        const all = L.map(i => [sx(i), sy(i)])
+        // one point per square is enough to measure distances
+        const seen = new Set()
+        const pts = all.filter(p => {
+          const v = Math.floor(p[1] / C) * 1e5 + Math.floor(p[0] / C)
+          return !seen.has(v) && seen.add(v)
+        })
         const w = g.measureText(s).width
         const X = pts.map(p => p[0])
         const Y = pts.map(p => p[1])
+        const x0 = Math.max(6, Math.min(...X) - w - 70)
+        const x1 = Math.min(W - w - 6, Math.max(...X) + 70)
+        const y0 = Math.max(h + 4, Math.min(...Y) - 70)
+        const y1 = Math.min(H - 6, Math.max(...Y) + 80)
         let best = null
         let m = 1e9
         // a kin label may sit on its own pale branch, which costs little; other people's dots cost more
-        const own = {}
+        const own = new Uint16Array(cells.length)
         if (!aim)
-          for (const p of pts) {
-            const v = ((p[1] / C) | 0) * cw + ((p[0] / C) | 0)
-            own[v] = (own[v] || 0) + 1
-          }
-        for (
-          let y = Math.max(h + 4, Math.min(...Y) - 70);
-          y < Math.min(H - 6, Math.max(...Y) + 80);
-          y += C
-        )
-          for (
-            let x = Math.max(6, Math.min(...X) - w - 70);
-            x < Math.min(W - w - 6, Math.max(...X) + 70);
-            x += C
-          ) {
+          for (const [x, y] of all)
+            if (x > 0 && y > 0 && x < W && y < H)
+              own[((y / C) | 0) * cw + ((x / C) | 0)]++
+        // first what each spot would cover, then, from the clearest on, how far it is from the branch
+        const open = []
+        for (let y = y0; y < y1; y += C)
+          for (let x = x0; x < x1; x += C) {
             if (
               used.some(
                 u =>
@@ -741,64 +757,78 @@ export function createEveryoneDrawing({
               (aim
                 ? Math.hypot(x + w / 2 - aim[0], y - h / 2 - aim[1]) * 0.9
                 : 0)
-            if (c >= m) continue
-            let d = 1e9
-            let to
-            for (const p of pts) {
-              const dx = Math.max(x - 4 - p[0], 0, p[0] - x - w - 4)
-              const dy = Math.max(y - h - p[1], 0, p[1] - y - 6)
-              const z = dx * dx + dy * dy
-              if (z < d) {
-                d = z
-                to = p
-              }
-            }
-            c += Math.abs(Math.sqrt(d) - 14)
-            if (c < m && !aim) {
-              const a = [
-                Math.max(x - 3, Math.min(x + w + 3, to[0])),
-                Math.max(y - h, Math.min(y + 5, to[1])),
-              ]
-              const N = Math.ceil(Math.sqrt(d) / 6)
-              for (let j = 1; j < N; j++) {
-                const px = a[0] + ((to[0] - a[0]) * j) / N
-                const py = a[1] + ((to[1] - a[1]) * j) / N
-                c += 5 * (cells[((py / C) | 0) * cw + ((px / C) | 0)] || 0)
-                if (
-                  used.some(
-                    u =>
-                      px > u[0] - 4 &&
-                      px < u[0] + u[2] + 4 &&
-                      py > u[1] - 2 &&
-                      py < u[1] + u[3] + 2
-                  )
-                )
-                  c += 200
-              }
-              for (const q in spots) {
-                const o = spots[q]
-                if (o && o[4] && cut(a, to, o[4], o[2])) c += 400
-              }
-            }
-            if (c < m) {
-              m = c
-              best = [
-                x,
-                y,
-                to,
-                w,
-                aim
-                  ? 0
-                  : [
-                      Math.max(x - 3, Math.min(x + w + 3, to[0])),
-                      Math.max(y - h, Math.min(y + 5, to[1])),
-                    ],
-              ]
+            open.push([c, x, y])
+          }
+        open.sort((a, b) => a[0] - b[0])
+        for (const [clutter, x, y] of open) {
+          let c = clutter
+          if (c >= m) break
+          let d = 1e9
+          let to
+          for (const p of pts) {
+            const dx = Math.max(x - 4 - p[0], 0, p[0] - x - w - 4)
+            const dy = Math.max(y - h - p[1], 0, p[1] - y - 6)
+            const z = dx * dx + dy * dy
+            if (z < d) {
+              d = z
+              to = p
             }
           }
+          c += Math.abs(Math.sqrt(d) - 14)
+          if (c < m && !aim) {
+            const a = [
+              Math.max(x - 3, Math.min(x + w + 3, to[0])),
+              Math.max(y - h, Math.min(y + 5, to[1])),
+            ]
+            const N = Math.ceil(Math.sqrt(d) / 6)
+            for (let j = 1; j < N; j++) {
+              const px = a[0] + ((to[0] - a[0]) * j) / N
+              const py = a[1] + ((to[1] - a[1]) * j) / N
+              c += 5 * (cells[((py / C) | 0) * cw + ((px / C) | 0)] || 0)
+              if (
+                used.some(
+                  u =>
+                    px > u[0] - 4 &&
+                    px < u[0] + u[2] + 4 &&
+                    py > u[1] - 2 &&
+                    py < u[1] + u[3] + 2
+                )
+              )
+                c += 200
+            }
+            for (const q in spots) {
+              const o = spots[q]
+              if (o && o[4] && cut(a, to, o[4], o[2])) c += 400
+            }
+          }
+          if (c < m) {
+            m = c
+            best = [
+              x,
+              y,
+              to,
+              w,
+              aim
+                ? 0
+                : [
+                    Math.max(x - 3, Math.min(x + w + 3, to[0])),
+                    Math.max(y - h, Math.min(y + 5, to[1])),
+                  ],
+            ]
+          }
+        }
         if (best) free(best[0], best[1] - h, w, h + 4)
         if (best) best[5] = m
         return (spots[s] = best)
+      }
+      // the spots found last, each moved along with the nearest point of its branch
+      const follow = name => {
+        const t = spots[name]
+        if (!t) return null
+        const [k0, x0, y0] = spots.view
+        const x = ((t[2][0] - x0) / k0) * k + tx
+        const y = ((t[2][1] - y0) / k0) * k + ty
+        return [t[0] + x - t[2][0], t[1] + y - t[2][1], [x, y], t[3]]
       }
       if (k < 0.9) {
         g.font = '700 20px ' + f
@@ -816,10 +846,12 @@ export function createEveryoneDrawing({
               (s, i) => [s[0] + sx(i) / A.length, s[1] + sy(i) / A.length],
               [0, 0]
             )
-            const t = spot(s, A, 20, [
-              c[0] + (c[0] - sx(CENTER)) * 0.8,
-              c[1] + (c[1] - sy(CENTER)) * 0.8,
-            ])
+            const t = moving
+              ? follow(s)
+              : spot(s, A, 20, [
+                  c[0] + (c[0] - sx(CENTER)) * 0.8,
+                  c[1] + (c[1] - sy(CENTER)) * 0.8,
+                ])
             if (t) {
               text(s, t[0], t[1], age ? col.ink : color)
               g.globalAlpha = 1
@@ -827,9 +859,12 @@ export function createEveryoneDrawing({
           }
         }
         g.font = '700 15px ' + f
-        const place = q => spot(q.name, q.S && q.S.length ? q.S : q.L, 14)
+        const place = q =>
+          moving
+            ? follow(q.name)
+            : spot(q.name, q.S && q.S.length ? q.S : q.L, 14)
         // the order they are placed in matters where they are neighbors: keep the order that comes out clearest
-        if (spots.key !== key || !spots.set) {
+        if (!moving && (spots.key !== key || !spots.set)) {
           const base = used.length
           let m = 1e9
           let keep
@@ -1036,7 +1071,7 @@ export function createEveryoneDrawing({
     tx = x - (x - tx) * f
     ty = y - (y - ty) * f
     k = q
-    draw()
+    move()
   }
   // pointer: drag to pan, pinch to zoom, tap to choose
   const pts = new Map()
@@ -1080,7 +1115,7 @@ export function createEveryoneDrawing({
           )
         }
         pts.set(e.pointerId, p)
-        draw()
+        move()
         return
       }
       if (e.pointerType === 'touch') return
@@ -1197,7 +1232,7 @@ export function createEveryoneDrawing({
       panBy(x, y) {
         tx += x
         ty += y
-        draw()
+        move()
       },
       fit,
       centreRoot() {
@@ -1207,6 +1242,7 @@ export function createEveryoneDrawing({
     },
     destroy() {
       cancelAnimationFrame(raf)
+      clearTimeout(rest)
       for (const [type, f] of Object.entries(listeners))
         c.removeEventListener(type, f)
     },
