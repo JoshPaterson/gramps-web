@@ -5,6 +5,8 @@
 # the folder for the drawings. See README.md.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd); QUIET=${QUIET:-300}; EVERY=${EVERY:-60}
+# a new version that spreads another way draws every tree again
+SHAPE=$(sed -n 's/^SHAPE=\([^;]*\);.*/\1/p' "$HERE/rebuild.sh")
 declare -A SEEN TRIED
 stamp(){ stat -c '%Y %s' "$1" 2>/dev/null; }
 content(){ python3 - "$1" <<'P'
@@ -19,9 +21,9 @@ look(){ # look at tree $1, whose database is $2 and whose settings are in folder
   local now c; now=$(stamp "$2")
   [ -n "$now" ] && [ "$now" != "${SEEN[$1]:-}" ] && [ $(($(date +%s) - ${now% *})) -ge "$QUIET" ] || return 0
   # empty while the site is writing: try again on the next round
-  c=$(content "$2"); [ -n "$c" ] || return 0
+  c=$(content "$2"); [ -n "$c" ] || return 0; c="$c $SHAPE"
   SEEN[$1]=$now; [ "$c" != "${TRIED[$1]:-$(cat "$3/drawn-from" 2>/dev/null)}" ] || return 0
-  TRIED[$1]=$c; echo "$(date -Is) $1 has changed, drawing it"
+  TRIED[$1]=$c; echo "$(date -Is) $1 is not drawn like this yet, drawing it"
   if (T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; set -e; export STATE="$3/state" SETTINGS="$3/settings.json"
       python3 "$HERE/scripts/fromgramps.py" "$2" "$T/tree.sqlite" "$T/links.json"; "$HERE/rebuild.sh" "$T/tree.sqlite" "$T/links.json" "$DATA/$1.json");then
     echo "$c" > "$3/drawn-from"; echo "$(date -Is) $1 done"

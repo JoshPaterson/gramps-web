@@ -12,19 +12,22 @@ mem1=[[] for _ in B]
 for i,g in enumerate(g1):
   if g:mem1[g[0]].append(i)
 n=len(B);X=[None]*n;out=[None]*n;SH={};col=[0]*n;same=0;news=[];mods=[]
+# the length a line was first drawn with, 0 for one that is new
+LEN=['0']*n;rest=lambda r:r[6] if len(r)>6 else '0'
 for k,(cu,ps) in enumerate(B):
   old=[(p,at0[id1[p[0]]]) for p in ps if id1[p[0]] in at0 and g0[at0[id1[p[0]]]]]
   if not ps: # a family with no known parents
     f=[i for i in mem1[k] if id1[i] in at0 and g0[at0[id1[i]]]]
-    if f:q=g0[at0[id1[f[0]]]][0];r=R[q];X[k]=(float(r[0]),float(r[1]));out[k]=[float(r[2]),r[3]];col[k]=col0[q];same+=1;continue
+    if f:q=g0[at0[id1[f[0]]]][0];r=R[q];X[k]=(float(r[0]),float(r[1]));out[k]=[float(r[2]),r[3]];LEN[k]=rest(r);col[k]=col0[q];same+=1;continue
     news.append(k);continue
   if not old:news.append(k);continue
   q=g0[old[0][1]][0];col[k]=col0[q];o=A[q][1]
   if len(o)==len(ps) and [id0[p[0]] for p in o]==[id1[p[0]] for p in ps] and all(abs(a[1]-b[1])+abs(a[2]-b[2])<.01 for a,b in zip(o,ps)):
     r=R[q];X[k]=(float(r[0]),float(r[1]));out[k]=[float(r[2]),r[3]];same+=1
+    LEN[k]=rest(r)
     if q in S:SH[k]=S[q]
     continue
-  mods.append(k);T=[pos[j] for _,j in old];cx=sum(t[0] for t in T)/len(T);cy=sum(t[1] for t in T)/len(T);mx=sum(p[1] for p,_ in old)/len(old);my=sum(p[2] for p,_ in old)/len(old);best=None
+  mods.append(k);LEN[k]=rest(R[q]);T=[pos[j] for _,j in old];cx=sum(t[0] for t in T)/len(T);cy=sum(t[1] for t in T)/len(T);mx=sum(p[1] for p,_ in old)/len(old);my=sum(p[2] for p,_ in old)/len(old);best=None
   for f in(1,-1):
     a=b=0
     for (p,_),t in zip(old,T):x,y=(p[1]-mx)*f,p[2]-my;u,v=t[0]-cx,t[1]-cy;a+=x*u+y*v;b+=x*v-y*u
@@ -69,8 +72,6 @@ for k in sorted(roots,key=lambda k:-sz[k]):
   st=[k]
   while st:u=st.pop();add(X[u]);st+=ch[u]
 print('groups',n,'unchanged',same,'changed',len(mods),'new',len(news),'in',len(roots),'places; sizes',rp[:14])
-open('c0.pos','w').write(''.join('%.6f %.6f %.8f %s %d %d\n'%(X[k][0],X[k][1],out[k][0],out[k][1],sz[k],par[k]) for k in range(n)))
-open('c0.pos.sh','w').write(''.join(str(k)+' '+' '.join('%.8f'%v for v in s)+'\n' for k,s in sorted(SH.items())));open('col.txt','w').write('\n'.join(map(str,col))+'\n')
 # a couple that hangs from other people than before is placed again, with everyone beyond it
 def ids(C,g,I,q):return {I[p[0]] for p in C[q][1]} if q>=0 else set()
 old_k=[None]*n
@@ -85,4 +86,7 @@ for k in order:
   a=ids(B,g1,id1,par[k]);b=ids(A,g0,id0,par0[q])
   if a and b and not a&b:moved.append(k)
 print('hanging elsewhere',len(moved),'with',sum(sz[k] for k in moved));news+=moved
+for k in moved:LEN[k]='0'
 open('new.txt','w').write(' '.join(map(str,news+[~k for k in mods]))+'\n')
+open('c0.pos','w').write(''.join('%.6f %.6f %.8f %s %d %d %s\n'%(X[k][0],X[k][1],out[k][0],out[k][1],sz[k],par[k],LEN[k]) for k in range(n)))
+open('c0.pos.sh','w').write(''.join(str(k)+' '+' '.join('%.8f'%v for v in s)+'\n' for k,s in sorted(SH.items())));open('col.txt','w').write('\n'.join(map(str,col))+'\n')

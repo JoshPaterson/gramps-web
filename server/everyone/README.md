@@ -6,14 +6,20 @@ here, outside of Gramps Web, and served by `server/owner_only/everyone.py`.
 `watch.sh`, the container's command, looks at the tree's SQLite database every
 minute. When the tree has changed and then been left alone for five minutes, as
 after a sync, it runs `rebuild.sh` and replaces the drawing. If that fails, the
-last drawing stays. People keep their place from one drawing to the next.
+last drawing stays. People stay close to their place from one drawing to the
+next.
 
 `scripts/relax.cpp` spreads the tree out: it turns and stretches whole limbs at
-once and never lets two lines cross that didn't before. New people get a free
-spot beside their relatives, a big new branch limb by limb, and only small twigs
-close by make room. `state/shape` records how a drawing was spread. When a new
-version of `rebuild.sh` spreads trees another way, the next drawing starts from
-the last one but moves everyone.
+once and never lets two lines cross that didn't before. New people first get a
+free spot beside their relatives. Then the whole tree makes room for them, which
+takes about five minutes: everyone may move, but lines pull back to the length
+they were first drawn with and limbs to their last angle, and a larger tree
+covers more ground, so that the drawing doesn't get denser or wander off. When
+nobody is new, nobody moves. A limb that ends up across another line, or across
+the space between two partners, is put back where it fits best. `state/shape`
+records how a drawing was spread. When a new version of `rebuild.sh` spreads
+trees another way, `watch.sh` draws every tree again at once, starting from the
+last drawing.
 
 The container needs no network and no ports:
 

@@ -22,18 +22,20 @@ $PY years.py > years.log; cp years.json old/years_before.json
 node treecore.mjs > core.log; node ftree.mjs > ftree.log; cp layf.json layf_premove.json
 if [ "${FRESH:-}" ];then cp layf.json F3.json; else $PY hang.py | cut -c1-300; fi
 if [ "${FRESH:-}" ];then node bstart.mjs lay.json b0.txt; else node bstart.mjs prev/li1.json b0.txt; fi; node rows.mjs > rows.log; node ord.mjs; node couples.mjs; if [ "${FRESH:-}" ];then $PY fresh.py | tee carry.log; else $PY carry.py | tee carry.log; fi
-# state/shape says which way of spreading made the last drawing; one made another way is spread again as a whole
-SHAPE=limbs-1; export OMP_NUM_THREADS=${THREADS:-3}
+[ ! -f prev/li1.pos.size ] || cp prev/li1.pos.size c0.pos.size
+# state/shape says which way of spreading made the last drawing; one made another way is spread again even if nobody is new.
+SHAPE=limbs-3; SPREAD=1; WAS=$(cat prev/shape 2>/dev/null || true); export OMP_NUM_THREADS=${THREADS:-3}
 if [ "${FRESH:-}" ];then
   # how much longer lines are than normal: for each tenfold of people beyond them, and around the middle
   read -r LG LC <<< "$($PY -c "import json;print(*json.load(open('settings.json')).get('long_lines',[1.5,3]))")"
   # grow the tree from its middle; a smaller tree gets a smaller field
   RT=$($PY -c "n=int(open('b0.txt').readline().split()[0]);print(round(9500*(n/10580)**.5))")
   TH=1.5 P=3.2 LG=$LG BD=3 DT=.12 LC=$LC SPR=1.5 SW=1.5 BR=2 SMAX=700 AL=.35 BCAP=8 GR=.3 RT=$RT AX=1.2 "$HERE/grow" b0.txt p0.pos ${GROW:-120} 3 > g0.log 2>&1
-elif grep -q 'changed 0 new 0 ' carry.log && grep -q 'elsewhere 0 ' carry.log;then cp prev/li1.pos p0.pos; cp prev/li1.pos.sh p0.pos.sh; echo 'nobody new, everyone stays put'
+elif [ "$WAS" = $SHAPE ] && grep -q 'changed 0 new 0 ' carry.log && grep -q 'elsewhere 0 ' carry.log;then cp prev/li1.pos p0.pos; [ ! -f prev/li1.pos.size ] || cp prev/li1.pos.size p0.pos.size; cp prev/li1.pos.sh p0.pos.sh; SPREAD=""; echo 'nobody new, everyone stays put'
 else ADD=new.txt "$HERE/relax" b0.txt c0.pos p0.pos ${ADDSECS:-60} > add.log 2>&1; tail -2 add.log; fi
 P=p0.pos
-if [ "${AGAIN:-}" ] || [ "$(cat prev/shape 2>/dev/null)" != $SHAPE ];then P=p1.pos; "$HERE/relax" b0.txt p0.pos p1.pos $SECS > relax.log 2>&1; tail -1 relax.log; fi
+# then everyone makes room, keeping to the angles and lengths of the last drawing where there is no need to give way
+if [ "$SPREAD" ] || [ "${AGAIN:-}" ];then P=p1.pos; [ -z "${FRESH:-}" ] || export HA=0; "$HERE/relax" b0.txt p0.pos p1.pos $SECS > relax.log 2>&1; tail -1 relax.log; fi
 node gconv.mjs $P new.json; $PY ranges.py > ranges.log; $PY show_ranges.py; node rows.mjs > rows.log; node yrows.mjs 8 > yrows.log
 $PY place4.py; $PY build.py > build.log
 $PY - settings.json <<'P'
@@ -45,6 +47,6 @@ json.dump(d,open('everyone.json','w'),ensure_ascii=False,separators=(',',':'));p
 P
 } >&2
 mkdir next; cp anchor.json b0.txt b0.txt.fam col.txt couples.txt d.json F3.json lay.json layf.json ranges_show.json rows.json years.json layf_premove.json next/
-cp new.json next/li1.json; cp $P next/li1.pos; cp $P.sh next/li1.pos.sh; cp site/branching.json next/; echo $SHAPE > next/shape
+cp new.json next/li1.json; cp $P next/li1.pos; cp $P.sh next/li1.pos.sh; [ ! -f $P.size ] || cp $P.size next/li1.pos.size; cp site/branching.json next/; echo $SHAPE > next/shape
 cp everyone.json "$OUT.tmp"; mv "$OUT.tmp" "$OUT"
 rm -rf "$STATE.old" "$STATE.new"; cp -R next "$STATE.new"; [ ! -d "$STATE" ] || mv "$STATE" "$STATE.old"; mv "$STATE.new" "$STATE"
